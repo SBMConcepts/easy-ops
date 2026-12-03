@@ -31,7 +31,7 @@ export default function ContactUs() {
   return (
     <div id="contact">
       <TopNavBar />
-      <main className="company-page">
+      <main className="company-page" id="contact">
         <div className="company-container">
           <header className="company-header">
             <span className="company-eyebrow">Contact Us</span>

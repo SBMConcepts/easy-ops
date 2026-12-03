@@ -31,6 +31,7 @@
   flex-direction: column;
   width: fit-content;
   height: fit-content;
+  cursor: pointer;
 }
 
 .top-navbar-logo-wrap {
@@ -38,6 +39,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  cursor: pointer;
 }
 
 .top-navbar-logo-image {
@@ -53,9 +55,9 @@
 .top-navbar-navigation {
   align-items: center;
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
   position: relative;
-  gap: 8px;
+  gap: 16px;
 }
 
 .top-navbar-nav-item {
@@ -72,9 +74,9 @@
   border: none;
   color: var(--onboarding-text-primary);
   font-family: 'Schibsted Grotesk', sans-serif;
-  font-size: 16px;
+  font-size: 14px;
   font-style: normal;
-  font-weight: 600;
+  font-weight: 400;
   letter-spacing: 0;
   line-height: 24px;
   margin-top: -1px;
@@ -87,12 +89,12 @@
 
 .top-navbar-text:hover {
   color: var(--onboarding-text-secondary);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .top-navbar-text--active {
   color: var(--onboarding-text-secondary);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 /* ── CTA button — hidden on mobile ── */
@@ -317,15 +319,15 @@
     display: flex;
     justify-content: space-between;
     position: relative;
-    gap: 8px;
+    gap: 16px;
   }
 
   .top-navbar-nav-item {
     align-items: center;
     display: inline-flex;
     flex: 0 0 auto;
-    gap: 8px;
-    justify-content: center;
+    gap: 16px;
+    justify-content: space-between;
     position: relative;
   }
 
@@ -336,7 +338,6 @@
     font-family: 'Schibsted Grotesk', sans-serif;
     font-size: 14px;
     font-style: normal;
-    font-weight: 500;
     letter-spacing: 0;
     line-height: 22px;
     margin-top: 0;
@@ -361,8 +362,8 @@
   .top-navbar-navigation-actions {
     display: flex;
     align-items: center;
-    justify-content: center;
-    gap: 8px;
+    justify-content: space-between;
+    gap: 16px;
   }
 
   .top-navbar-button {
@@ -376,7 +377,7 @@
     box-sizing: border-box;
     display: inline-flex;
     flex: 0 0 auto;
-    gap: 8px;
+    gap: 16px;
     justify-content: center;
     overflow: hidden;
     padding: 10px 18px;
@@ -420,8 +421,8 @@
     align-items: center;
     display: inline-flex;
     flex: 0 0 auto;
-    gap: 8px;
-    justify-content: center;
+    gap: 16px;
+    justify-content: space-between;
     position: relative;
   }
 
@@ -430,9 +431,9 @@
     border: none;
     color: var(--onboarding-text-primary);
     font-family: 'Schibsted Grotesk', sans-serif;
-    font-size: 16px;
+    font-size: 14px;
     font-style: normal;
-    font-weight: 600;
+    font-weight: 400;
     letter-spacing: 0;
     line-height: 24px;
     margin-top: -1px;
@@ -445,20 +446,20 @@
 
   .top-navbar-text:hover {
     color: var(--onboarding-text-secondary);
-    font-weight: 700;
+    font-weight: 600;
   }
 
   .top-navbar-text--active {
     color: var(--onboarding-text-secondary);
-    font-weight: 700;
+    font-weight: 600;
   }
 
   /* ── CTA button — Standard Desktop ── */
   .top-navbar-navigation-actions {
     display: flex;
     align-items: center;
-    justify-content: center;
-    gap: 8px;
+    justify-content: space-between;
+    gap: 16px;
   }
 
   .top-navbar-button {
@@ -472,7 +473,7 @@
     box-sizing: border-box;
     display: inline-flex;
     flex: 0 0 auto;
-    gap: 8px;
+    gap: 16px;
     justify-content: center;
     overflow: hidden;
     padding: 10px 18px;
@@ -516,8 +517,8 @@
     align-items: center;
     display: inline-flex;
     flex: 0 0 auto;
-    gap: 8px;
-    justify-content: center;
+    gap: 16px;
+    justify-content: space-between;
     position: relative;
   }
 
@@ -526,9 +527,9 @@
     border: none;
     color: var(--onboarding-text-primary);
     font-family: 'Schibsted Grotesk', sans-serif;
-    font-size: 16px;
+    font-size: 14px;
     font-style: normal;
-    font-weight: 600;
+    font-weight: 400;
     letter-spacing: 0;
     line-height: 24px;
     margin-top: -1px;
@@ -541,20 +542,20 @@
 
   .top-navbar-text:hover {
     color: var(--onboarding-text-secondary);
-    font-weight: 700;
+    font-weight: 600;
   }
 
   .top-navbar-text--active {
     color: var(--onboarding-text-secondary);
-    font-weight: 700;
+    font-weight: 600;
   }
 
   /* ── CTA button — Large Desktop ── */
   .top-navbar-navigation-actions {
     display: flex;
     align-items: center;
-    justify-content: center;
-    gap: 8px;
+    justify-content: space-between;
+    gap: 16px;
   }
 
   .top-navbar-button {
@@ -568,7 +569,7 @@
     box-sizing: border-box;
     display: inline-flex;
     flex: 0 0 auto;
-    gap: 8px;
+    gap: 16px;
     justify-content: center;
     overflow: hidden;
     padding: 10px 18px;

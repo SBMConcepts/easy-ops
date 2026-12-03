@@ -5,12 +5,12 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import BrandLogo from '../assets/EasyOps Logo.png'
 
 const NAV_ITEMS = [
-  { label: 'Home', id: 'home' },
   { label: 'Features', id: 'features' },
   { label: 'How It Works', id: 'how-it-works' },
   { label: 'Benefits', id: 'benefits' },
   { label: 'Pricing', id: 'pricing' },
-  { label: 'Demo', id: 'cta' },
+  { label: 'Contact', id: 'cta' },
+  { label: 'Sign Up', id: 'register' },
 ] as const
 
 type NavId = ['id'] | ['to']
@@ -57,7 +57,7 @@ export default function TopNavBar() {
         if (isClickScrolling.current) return
         entries.forEach((entry) => {
           if (entry.isIntersecting) {
-            setActiveItem(['id'])
+            setActiveItem(['id'] as NavId)
           }
         })
       },
@@ -158,7 +158,7 @@ export default function TopNavBar() {
               aria-label="Login"
               onClick={() => navigate('/login')}
             >
-              <div className="top-navbar-button-text">Open App</div>
+              <div className="top-navbar-button-text">Login</div>
             </button>
           </div>
 
@@ -217,7 +217,7 @@ export default function TopNavBar() {
               navigate('/login')
             }}
           >
-            <span className="top-navbar-drawer-button-text">Open App</span>
+            <span className="top-navbar-drawer-button-text">Login</span>
           </button>
         </div>
       </div>

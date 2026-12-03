@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { LogIn, Loader2, Mail, Smartphone, Sparkles, UserPlus } from 'lucide-react'
 import BrandFull from '../assets/EasyOps Brand Logo and Name.png'
 import '../styles/loginpage.css'
+import TopNavBar from '@/components/TopNavBar'
 
 const LoginPage = () => {
   const { login, isAuthenticated, isLoading } = useAuth()
@@ -40,78 +41,81 @@ const LoginPage = () => {
   }
 
   return (
-    <div className="login-page">
-      <div className="login-content-column">
-        <Card className="login-card">
-          <CardHeader className="login-card-header">
-            <img className="login-card-logo" src={BrandFull} alt="EasyOps" />
-            <p className="login-card-description">Secure Workspace Authentication</p>
-          </CardHeader>
+    <>
+      <TopNavBar />
+      <div className="login-page" id="login">
+        <div className="login-content-column">
+          <Card className="login-card">
+            <CardHeader className="login-card-header">
+              <img className="login-card-logo" src={BrandFull} alt="EasyOps" />
+              <p className="login-card-description">Secure Workspace Authentication</p>
+            </CardHeader>
 
-          <CardContent className="login-card-content">
-            <div className="login-mode-grid">
-              {/* Top Option: Existing User Login */}
-              <button
-                onClick={() =>
-                  login({ auth0OrgId: orgId ?? undefined, invitation: invitation ?? undefined })
-                }
-                className="login-mode-btn login-mode-btn--featured"
-              >
-                <LogIn className="login-mode-icon" size={24} />
-                <span className="login-mode-label">Sign In</span>
-                <span className="login-mode-sub">Access your existing EasyOps workspace</span>
-              </button>
+            <CardContent className="login-card-content">
+              <div className="login-mode-grid">
+                {/* Top Option: Existing User Login */}
+                <button
+                  onClick={() =>
+                    login({ auth0OrgId: orgId ?? undefined, invitation: invitation ?? undefined })
+                  }
+                  className="login-mode-btn login-mode-btn--featured"
+                >
+                  <LogIn className="login-mode-icon" size={24} />
+                  <span className="login-mode-label">Login</span>
+                  <span className="login-mode-sub">Access your existing EasyOps workspace</span>
+                </button>
 
-              <button
-                onClick={() =>
-                  login({ auth0OrgId: orgId ?? undefined, connection: 'google-oauth2' })
-                }
-                className="login-mode-btn"
-              >
-                <Mail className="login-mode-icon" size={24} />
-                <span className="login-mode-label">Continue with Google</span>
-                <span className="login-mode-sub">Use the Google account on your invitation</span>
-              </button>
+                <button
+                  onClick={() =>
+                    login({ auth0OrgId: orgId ?? undefined, connection: 'google-oauth2' })
+                  }
+                  className="login-mode-btn"
+                >
+                  <Mail className="login-mode-icon" size={24} />
+                  <span className="login-mode-label">Login with Google</span>
+                  <span className="login-mode-sub">Use the Google account on your invitation</span>
+                </button>
 
-              <button
-                onClick={() => login({ auth0OrgId: orgId ?? undefined, connection: 'sms' })}
-                className="login-mode-btn"
-              >
-                <Smartphone className="login-mode-icon" size={24} />
-                <span className="login-mode-label">Continue with phone</span>
-                <span className="login-mode-sub">Get a one-time code by SMS</span>
-              </button>
+                <button
+                  onClick={() => login({ auth0OrgId: orgId ?? undefined, connection: 'sms' })}
+                  className="login-mode-btn"
+                >
+                  <Smartphone className="login-mode-icon" size={24} />
+                  <span className="login-mode-label">Login with Phone</span>
+                  <span className="login-mode-sub">Get a one-time code by SMS</span>
+                </button>
 
-              {/* Divider */}
-              <div className="relative my-4">
-                <div className="absolute inset-0 flex items-center">
-                  <span className="w-full border-t border-black/10 " />
+                {/* Divider */}
+                <div className="relative my-4 ">
+                  <div className="flex items-center justify-center ">
+                    <span className="w-full border-t border-b-sidebar-accent-foreground " />
+                  </div>
+                  <div className="flex justify-center text-xs uppercase text-muted-foreground">
+                    <span className="text-[#888780]">New to EasyOps?</span>
+                  </div>
                 </div>
-                <div className="relative flex justify-center text-xs uppercase">
-                  <span className="px-3  text-[#888780] font-medium">New to EasyOps?</span>
-                </div>
+
+                {/* Option 2: Subscribe & Register */}
+                <button onClick={() => navigate('/register')} className="login-mode-btn">
+                  <Sparkles className="login-mode-icon" size={24} />
+                  <span className="login-mode-label">Sign Up</span>
+                  <span className="login-mode-sub">Sign up for a new EasyOps workspace</span>
+                </button>
+
+                {/* Option 3: Request Access */}
+                <button onClick={() => navigate('/get-started')} className="login-mode-btn">
+                  <UserPlus className="login-mode-icon" size={24} />
+                  <span className="login-mode-label">Request Access</span>
+                  <span className="login-mode-sub">
+                    Ask your admin for an email or phone invitation
+                  </span>
+                </button>
               </div>
-
-              {/* Option 2: Subscribe & Register */}
-              <button onClick={() => navigate('/register')} className="login-mode-btn">
-                <Sparkles className="login-mode-icon" size={24} />
-                <span className="login-mode-label">Sign Up</span>
-                <span className="login-mode-sub">Sign up for a new EasyOps workspace</span>
-              </button>
-
-              {/* Option 3: Request Access */}
-              <button onClick={() => navigate('/get-started')} className="login-mode-btn">
-                <UserPlus className="login-mode-icon" size={24} />
-                <span className="login-mode-label">Request Access</span>
-                <span className="login-mode-sub">
-                  Ask your admin for an email or phone invitation
-                </span>
-              </button>
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        </div>
       </div>
-    </div>
+    </>
   )
 }
 
