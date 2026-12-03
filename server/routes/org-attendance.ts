@@ -34,12 +34,8 @@ function readDateParam(value: unknown): string | null | undefined {
 
 const router = Router()
 
-router.get(
-  '/api/org-attendance',
-  requireAuth,
-  requireOrg,
-  requirePermission('read:org_attendance'),
-  async (req: AuthedRequest, res: Response) => {
+export function createGetOrgAttendanceHandler(supabase: typeof supabaseAdmin = supabaseAdmin) {
+  return async (req: AuthedRequest, res: Response): Promise<void> => {
     const dateFrom = readDateParam(req.query.date_from)
     const dateTo = readDateParam(req.query.date_to)
     if (dateFrom === null || dateTo === null || (dateFrom && dateTo && dateFrom > dateTo)) {
@@ -47,7 +43,7 @@ router.get(
       return
     }
 
-    let attendanceQuery = supabaseAdmin
+    let attendanceQuery = supabase
       .from('org_attendance')
       .select(
         'id, auth0_org_id, auth0_user_id, date, method, status, hours_worked, overtime, created_at, department_id, site_id'
@@ -58,7 +54,7 @@ router.get(
 
     const [{ data, error }, { count: totalEmployees, error: membersError }] = await Promise.all([
       attendanceQuery.order('date', { ascending: false }),
-      supabaseAdmin
+      supabase
         .from('org_members')
         .select('id', { count: 'exact', head: true })
         .eq('auth0_org_id', req.orgId!)
@@ -93,9 +89,10 @@ router.get(
       { first_name: string; last_name: string; full_name: string }
     >()
     if (authUserIds.length > 0) {
-      const { data: users, error: usersErr } = await supabaseAdmin
+      const { data: users, error: usersErr } = await supabase
         .from('org_members')
         .select('auth0_user_id, first_name, last_name, full_name')
+        .eq('auth0_org_id', req.orgId!)
         .in('auth0_user_id', authUserIds)
       if (usersErr) {
         res.status(500).json({ error: usersErr.message })
@@ -105,11 +102,8 @@ router.get(
     }
 
     const [deptsRes, sitesRes] = await Promise.all([
-      supabaseAdmin
-        .from('org_departments')
-        .select('id, department_name')
-        .eq('auth0_org_id', req.orgId!),
-      supabaseAdmin.from('org_sites').select('id, site_name').eq('auth0_org_id', req.orgId!),
+      supabase.from('org_departments').select('id, department_name').eq('auth0_org_id', req.orgId!),
+      supabase.from('org_sites').select('id, site_name').eq('auth0_org_id', req.orgId!),
     ])
     const lookupErr = deptsRes.error ?? sitesRes.error
     if (lookupErr) {
@@ -149,14 +143,18 @@ router.get(
 
     res.json({ attendance, stats })
   }
-)
+}
 
-router.post(
+router.get(
   '/api/org-attendance',
   requireAuth,
   requireOrg,
-  requirePermission('write:org_attendance'),
-  async (req: AuthedRequest, res: Response) => {
+  requirePermission('read:org_attendance'),
+  createGetOrgAttendanceHandler()
+)
+
+export function createPostOrgAttendanceHandler(supabase: typeof supabaseAdmin = supabaseAdmin) {
+  return async (req: AuthedRequest, res: Response): Promise<void> => {
     const body = (req.body ?? {}) as {
       auth0_org_id?: string
       auth0_user_id?: string
@@ -176,7 +174,7 @@ router.post(
     // captures where they checked in. Resolved server-side from the membership,
     // never trusted from the request body. department_id is NOT NULL on
     // org_attendance, so a member with no department assigned cannot check in.
-    const { data: membership } = await supabaseAdmin
+    const { data: membership } = await supabase
       .from('org_members')
       .select('department_id, site_id')
       .eq('auth0_org_id', req.orgId!)
@@ -190,7 +188,7 @@ router.post(
       return
     }
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await supabase
       .from('org_attendance')
       .upsert(
         {
@@ -216,6 +214,14 @@ router.post(
     }
     res.status(201).json(data)
   }
+}
+
+router.post(
+  '/api/org-attendance',
+  requireAuth,
+  requireOrg,
+  requirePermission('write:org_attendance'),
+  createPostOrgAttendanceHandler()
 )
 
 export default router

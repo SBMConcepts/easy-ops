@@ -1,5 +1,6 @@
 import express, { Request, Response, NextFunction } from 'express'
 import cors from 'cors'
+import { resolve } from 'node:path'
 import { auth } from 'express-openid-connect'
 
 // 1. Public (pre-auth / intake) — no token required
@@ -171,6 +172,18 @@ app.use(userCredentialsRouter)
 // 4. Privileged administrative (JWT + admin tier)
 app.use(orgMembersRouter)
 
+// Serve the built frontend and support client-side routes in production.
+const publicDir = resolve(process.cwd(), 'public')
+app.use(express.static(publicDir))
+app.get(/.*/, (req: Request, res: Response, next: NextFunction) => {
+  if (req.method === 'GET' && !req.path.startsWith('/api')) {
+    res.sendFile(resolve(publicDir, 'index.html'), (error) => {
+      if (error) next(error)
+    })
+    return
+  }
+  next()
+})
 // ── Fallbacks ─────────────────────────────────────────────────────────────────
 // Unmatched routes + centralized error handling. Must be registered last.
 app.use(notFoundHandler)

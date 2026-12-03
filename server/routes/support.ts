@@ -245,7 +245,11 @@ router.post(
     if (staff && !isInternal && ticket.status === 'open') {
       ticketUpdate.status = 'in_progress'
     }
-    await supabaseAdmin.from('support_tickets').update(ticketUpdate).eq('id', ticketId)
+    await supabaseAdmin
+      .from('support_tickets')
+      .update(ticketUpdate)
+      .eq('auth0_org_id', orgId)
+      .eq('id', ticketId)
 
     res.status(201).json({ message })
   }

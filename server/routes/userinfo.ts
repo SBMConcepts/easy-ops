@@ -109,19 +109,31 @@ router.get('/api/userinfo', requireAuth, requireOrg, async (req: AuthedRequest, 
       ? supabaseAdmin
           .from('org_departments')
           .select('department_name')
+          .eq('auth0_org_id', orgId)
           .eq('id', member.department_id)
           .maybeSingle()
       : Promise.resolve({ data: null }),
     member?.site_id
-      ? supabaseAdmin.from('org_sites').select('site_name').eq('id', member.site_id).maybeSingle()
+      ? supabaseAdmin
+          .from('org_sites')
+          .select('site_name')
+          .eq('auth0_org_id', orgId)
+          .eq('id', member.site_id)
+          .maybeSingle()
       : Promise.resolve({ data: null }),
     member?.job_role_id
-      ? supabaseAdmin.from('org_roles').select('name').eq('id', member.job_role_id).maybeSingle()
+      ? supabaseAdmin
+          .from('org_roles')
+          .select('name')
+          .eq('auth0_org_id', orgId)
+          .eq('id', member.job_role_id)
+          .maybeSingle()
       : Promise.resolve({ data: null }),
     member?.shift_id
       ? supabaseAdmin
           .from('org_shifts')
           .select('shift_name')
+          .eq('auth0_org_id', orgId)
           .eq('id', member.shift_id)
           .maybeSingle()
       : Promise.resolve({ data: null }),

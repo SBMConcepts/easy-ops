@@ -12,5 +12,6 @@
     "esModuleInterop": true,
     "types": ["node"]
   },
-  "include": ["./**/*"]
+  "include": ["./**/*"],
+  "exclude": ["./**/*.test.ts"]
 }

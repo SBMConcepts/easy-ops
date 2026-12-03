@@ -159,6 +159,7 @@ async function activateTrialFromTransaction(orgId: string, reference: string) {
   const { error } = await supabaseAdmin
     .from('subscriptions')
     .update(update)
+    .eq('auth0_org_id', orgId)
     .eq('id', subscription.id)
   if (error) throw new Error(error.message)
   return (await getSubscription(orgId))!
@@ -208,6 +209,7 @@ router.post(
       const { error } = await supabaseAdmin
         .from('subscriptions')
         .update({ provider: 'paystack', provider_reference: reference })
+        .eq('auth0_org_id', req.orgId!)
         .eq('id', subscription.id)
       if (error) throw new Error(error.message)
       res.json({ authorizationUrl: checkout.authorization_url })
@@ -366,6 +368,7 @@ export async function handlePaystackWebhook(req: Request, res: Response): Promis
         const { error } = await supabaseAdmin
           .from('subscriptions')
           .update(update)
+          .eq('auth0_org_id', subscription.auth0_org_id)
           .eq('id', subscription.id)
         if (error) throw new Error(error.message)
       }
