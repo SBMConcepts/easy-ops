@@ -7,6 +7,7 @@ import { Textarea } from './ui/textarea'
 import { Button } from './ui/button'
 import { Card, CardContent } from './ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
+import BrandLogoName from '../assets/EasyOps Brand Logo and Name.png'
 
 interface DemoModalProps {
   isOpen: boolean
@@ -143,8 +144,7 @@ export default function DemoModal({ isOpen, onClose }: DemoModalProps) {
           <>
             <div className="demo-modal__header">
               <div className="demo-modal__eyebrow">
-                <div className="demo-modal__eyebrow-Easy">Easy</div>
-                <div className="demo-modal__eyebrow-Ops">Ops</div>
+                <img className="top-navbar-logo-image" src={BrandLogoName} alt="EasyOps" />
               </div>
               <h2 className="demo-modal__title">Request a Demo</h2>
               <p className="demo-modal__subtitle">

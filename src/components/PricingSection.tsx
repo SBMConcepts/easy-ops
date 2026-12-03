@@ -91,7 +91,8 @@ const plans: Plan[] = [
     features: [
       'Unlimited employees & sites',
       'Dedicated success manager',
-      '90-day forecasting, SSO & custom integrations',
+      '90-day forecasting',
+      'SSO & custom integrations',
       '2h SLA, 24/7 for urgent issues',
       'On-premise / private cloud options',
     ],
@@ -188,14 +189,6 @@ const PricingSection = ({ onConfirmPlan, onSelectPlan, selectedPlan }: PricingSe
               </motion.div>
             )
           })}
-        </div>
-        <div className="mt-4 text-center">
-          <p className="text-sm text-muted-foreground mb-3">
-            Not ready to buy? Try every Growth & Pro feature free for 14 days — no card required.
-          </p>
-          <Link to="/get-started?plan=trial" className="rounded-full">
-            Start free trial or book a demo
-          </Link>
         </div>
       </div>
     </section>
