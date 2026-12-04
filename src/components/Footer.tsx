@@ -98,7 +98,7 @@ export default function Footer() {
 
       <div className="footer__bottom">
         <p className="footer__copyright">
-          © 2026 EasyOps. All rights reserved. Built for South Africa 🇿🇦
+          © 2026 EasyOps. All rights reserved. Built for South Africa
         </p>
       </div>
     </footer>
