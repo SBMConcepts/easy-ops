@@ -8,6 +8,7 @@ const COMPANY_LINKS = [
   { label: 'Contact Us', to: '/contact' },
   { label: 'Careers', to: '/careers' },
   { label: 'Support', to: '/support' },
+  { label: 'For Schools', to: '/schools' },
 ] as const
 
 const LEGAL_LINKS = [

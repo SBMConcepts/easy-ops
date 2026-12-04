@@ -33,6 +33,7 @@ const TermsOfUse = lazy(() => import('./pages/TermsOfUse'))
 const Disclaimer = lazy(() => import('./pages/Disclaimer'))
 const Support = lazy(() => import('./pages/Support'))
 const BecomePartner = lazy(() => import('./pages/BecomePartner'))
+const Schools = lazy(() => import('./pages/Schools'))
 const SettingsLayout = lazy(() => import('./layouts/SettingsLayout'))
 const SitesAndDepartments = lazy(() => import('./pages/SitesAndDepartments'))
 const DashboardRouter = lazy(() => import('./pages/dashboard/DashboardRouter'))
@@ -76,6 +77,7 @@ const MarketingRoutes = () => (
       <Route path="/terms-of-use" element={<TermsOfUse />} />
       <Route path="/disclaimer" element={<Disclaimer />} />
       <Route path="/support" element={<Support />} />
+      <Route path="/schools" element={<Schools />} />
       <Route path="/partner" element={<BecomePartner />} />
       <Route path="/error" element={<NotFound />} />
     </Routes>
