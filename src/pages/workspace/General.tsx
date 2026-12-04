@@ -65,7 +65,7 @@ export default function WorkspaceGeneral() {
         </div>
 
         <div className="settings-card-tab__content">
-          <form onSubmit={handleSubmit} className="settings-card-tab__form-grid">
+          <form id="workspace-general-form" onSubmit={handleSubmit} className="settings-card-tab__form-grid">
             <div className="settings-card-tab__row">
               <Label className="settings-card-tab__label ">Company Name</Label>
               <Input
@@ -96,6 +96,7 @@ export default function WorkspaceGeneral() {
           </form>
           <div className="settings-card-tab__footer">
             <button
+              form="workspace-general-form"
               type="submit"
               className="settings-card-tab__save-btn"
               disabled={saveConfig.isPending}

@@ -1,6 +1,6 @@
 ﻿import { lazy, Suspense } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom' // Standardized router import
+import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom'
 import RouteSeo from './components/RouteSeo'
 import { Toaster as Sonner } from './components/ui/sonner'
 import { TooltipProvider } from './components/ui/tooltip'
@@ -50,6 +50,11 @@ const WorkspaceMembers = lazy(() => import('./pages/workspace/Members'))
 
 const queryClient = new QueryClient()
 
+const NavigateToInvite = () => {
+  const { token } = useParams()
+  return <Navigate to={`/accept-invite/${encodeURIComponent(token ?? '')}`} replace />
+}
+
 // ── Marketing shell ──────────────────────────────────────────────────────────────
 // Served at the root domain — public pages only, no authenticated routes.
 const MarketingRoutes = () => (
@@ -62,7 +67,7 @@ const MarketingRoutes = () => (
       <Route path="/login" element={<Login />} />
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/accept-invite/:token" element={<InviteAccept />} />
-      <Route path="/invite/:token" element={<Navigate to="/accept-invite/:token" replace />} />
+      <Route path="/invite/:token" element={<NavigateToInvite />} />
       <Route path="/contact" element={<ContactUs />} />
       <Route path="/careers" element={<Careers />} />
       <Route path="/privacy" element={<PrivacyPolicy />} />

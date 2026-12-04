@@ -13,7 +13,7 @@ const NAV_ITEMS = [
   { label: 'Sign Up', id: 'register' },
 ] as const
 
-type NavId = ['id'] | ['to']
+type NavId = 'home' | 'features' | 'how-it-works' | 'benefits' | 'pricing' | 'cta' | 'register'
 
 /** Marketing-site top navigation bar: scroll-spy section links, mobile drawer, and the demo-request modal trigger. */
 export default function TopNavBar() {
@@ -57,7 +57,8 @@ export default function TopNavBar() {
         if (isClickScrolling.current) return
         entries.forEach((entry) => {
           if (entry.isIntersecting) {
-            setActiveItem(['id'] as NavId)
+            const sectionId = entry.target.id as NavId
+            setActiveItem(sectionId)
           }
         })
       },
@@ -76,7 +77,7 @@ export default function TopNavBar() {
   }, [])
 
   const scrollToSection = (id: NavId) => {
-    const section = document.getElementById(id?.toString() ?? '')
+    const section = document.getElementById(id)
     if (!section) return
 
     const navbarHeight = navRef.current?.offsetHeight ?? 0
@@ -94,6 +95,11 @@ export default function TopNavBar() {
   const handleNavClick = (id: NavId, fromDrawer = false) => {
     setActiveItem(id)
     setDrawerOpen(false)
+
+    if (id === 'register') {
+      navigate('/register')
+      return
+    }
 
     // Nav sections only exist on the home page. When on another route,
     // navigate home first and let Index scroll to the target section.
@@ -121,7 +127,7 @@ export default function TopNavBar() {
             <button
               type="button"
               className="top-navbar-logo-wrap"
-              onClick={() => handleNavClick('home' as unknown as NavId)}
+              onClick={() => handleNavClick('home')}
               aria-label="Home"
             >
               <img className="top-navbar-logo-image" src={BrandLogo} alt="EasyOps" />
@@ -137,12 +143,12 @@ export default function TopNavBar() {
                     type="button"
                     className={[
                       'top-navbar-text',
-                      activeItem === (id as unknown as NavId) ? 'top-navbar-text--active' : '',
+                      activeItem === id ? 'top-navbar-text--active' : '',
                     ]
                       .filter(Boolean)
                       .join(' ')}
-                    aria-current={activeItem === (id as unknown as NavId) ? 'page' : undefined}
-                    onClick={() => handleNavClick(id as unknown as NavId)}
+                    aria-current={activeItem === id ? 'page' : undefined}
+                    onClick={() => handleNavClick(id)}
                   >
                     {label}
                   </button>
@@ -194,12 +200,12 @@ export default function TopNavBar() {
                 type="button"
                 className={[
                   'top-navbar-drawer-text',
-                  activeItem === (id as unknown as NavId) ? 'top-navbar-drawer-text--active' : '',
+                  activeItem === id ? 'top-navbar-drawer-text--active' : '',
                 ]
                   .filter(Boolean)
                   .join(' ')}
-                aria-current={activeItem === (id as unknown as NavId) ? 'page' : undefined}
-                onClick={() => handleNavClick(id as unknown as NavId, true)}
+                aria-current={activeItem === id ? 'page' : undefined}
+                onClick={() => handleNavClick(id, true)}
               >
                 {label}
               </button>

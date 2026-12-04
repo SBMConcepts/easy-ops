@@ -214,7 +214,7 @@ export default function SettingsProfile() {
             <p className="settings-card-tab__avatar-hint">JPEG, PNG or WebP. Max 2MB.</p>
           </div>
         </div>
-        <form onSubmit={handleSubmit} className="settings-card-tab__form-grid">
+        <form onSubmit={handleSubmit} className="settings-profile-form">
           <div className="settings-card-tab__form-grid">
             <div className="settings-card-tab__row">
               <Label className="settings-card-tab__label">First Name</Label>
@@ -322,16 +322,16 @@ export default function SettingsProfile() {
                 }
               />
             </div>
-            <div className="settings-card-tab__footer">
-              <button className="settings-card-tab__save-btn" disabled={saveProfile.isPending}>
-                {saveProfile.isPending ? (
-                  <Loader2 className=" h-4 w-4 animate-spin" />
-                ) : (
-                  <Save className=" h-4 w-4" />
-                )}
-                Save
-              </button>
-            </div>
+          </div>
+          <div className="settings-card-tab__footer">
+            <button type="submit" className="settings-card-tab__save-btn" disabled={saveProfile.isPending}>
+              {saveProfile.isPending ? (
+                <Loader2 className=" h-4 w-4 animate-spin" />
+              ) : (
+                <Save className=" h-4 w-4" />
+              )}
+              Save
+            </button>
           </div>
         </form>
 

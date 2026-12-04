@@ -4,13 +4,6 @@ import '../styles/settings.css'
 
 /** Settings section shell: tab navigation (profile/security/attendance) over a nested route outlet. */
 export default function SettingsLayout() {
-  const navClass = ({ isActive }: { isActive: boolean }) =>
-    `flex items-center gap-2 px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
-      isActive
-        ? 'border-primary text-primary'
-        : 'border-transparent text-muted-foreground hover:text-foreground hover:border-muted'
-    }`
-
   return (
     <div className="settings-page ">
       <div className="settings-header">
@@ -19,7 +12,7 @@ export default function SettingsLayout() {
       </div>
 
       {/* Sub-navigation for Personal Settings */}
-      <nav className="flex gap-4 border-b mb-6">
+      <nav className="settings-tabs__nav" aria-label="Account settings">
         <NavLink to="/app/settings/profile" className="settings-tabs__nav-trigger">
           <User className="h-4 w-4" /> Profile
         </NavLink>

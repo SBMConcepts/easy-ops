@@ -44,6 +44,28 @@
   gap: 1rem;
 }
 
+.settings-tabs__nav {
+  display: flex;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+  border-bottom: 1px solid var(--onboarding-border, #e1e6ed);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.settings-tabs__nav .settings-tabs__nav-trigger {
+  flex: 0 0 auto;
+  border-width: 0 0 2px;
+  border-radius: 0;
+  background: transparent;
+}
+
+.settings-tabs__nav .settings-tabs__nav-trigger[aria-current='page'] {
+  background: transparent;
+  color: var(--onboarding-accent);
+  border-bottom-color: var(--onboarding-accent);
+}
+
 .settings-tabs__nav-trigger {
   display: inline-flex;
   align-items: center;
@@ -133,8 +155,30 @@
 
 .settings-card-tab__form-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
+}
+
+.settings-profile-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: 100%;
+}
+
+@media (max-width: 767px) {
+  .settings-card-tab__form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-card-tab__footer {
+    justify-content: stretch;
+  }
+
+  .settings-card-tab__save-btn {
+    justify-content: center;
+    width: 100%;
+  }
 }
 
 .settings-card-tab__row {

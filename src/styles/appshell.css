@@ -51,6 +51,9 @@
 .app-main {
   flex: 1;
   padding: 1rem;
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
 }
 
 @media (min-width: 768px) {
