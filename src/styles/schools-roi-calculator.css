@@ -1,0 +1,202 @@
+.schools-roi {
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--onboarding-border);
+  border-radius: var(--onboarding-radius-lg);
+  background: var(--onboarding-surface);
+  box-shadow: var(--onboarding-surface-raised);
+}
+
+.schools-roi__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.schools-roi__inputs {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  padding: 1.5rem;
+}
+
+.schools-roi__field {
+  min-width: 0;
+}
+
+.schools-roi__field-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.schools-roi__label {
+  color: var(--onboarding-text-primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.schools-roi__counter {
+  flex: none;
+  color: var(--onboarding-text-primary);
+  font-family: var(--font-heading);
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.schools-roi__slider [data-slot='slider-track'] {
+  height: 0.5rem;
+  border: 1px solid var(--onboarding-border);
+  background: color-mix(in srgb, var(--onboarding-text-primary) 14%, var(--onboarding-surface));
+}
+
+.schools-roi__slider [data-slot='slider-range'] {
+  background: var(--onboarding-accent);
+}
+
+.schools-roi__slider [data-slot='slider-thumb'] {
+  z-index: 1;
+  width: 1.125rem;
+  height: 1.125rem;
+  border: 2px solid var(--onboarding-accent);
+  background: var(--onboarding-surface);
+  box-shadow:
+    0 0 0 2px var(--onboarding-surface),
+    var(--onboarding-shadow-sm);
+  cursor: grab;
+}
+
+.schools-roi__slider [data-slot='slider-thumb']:active {
+  cursor: grabbing;
+}
+
+.schools-roi__slider [data-slot='slider-thumb']:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 2px var(--onboarding-surface),
+    0 0 0 5px var(--onboarding-border-focus);
+}
+
+.schools-roi__help {
+  margin: 0.75rem 0 0;
+  color: var(--onboarding-text-muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.schools-roi__input {
+  max-width: 14rem;
+  margin-top: 0.5rem;
+  border-color: var(--onboarding-border);
+  background: var(--onboarding-surface);
+  color: var(--onboarding-text-primary);
+}
+
+.schools-roi__input:focus-visible {
+  border-color: var(--onboarding-border-focus);
+  box-shadow: var(--onboarding-accent-glow);
+}
+
+.schools-roi__results {
+  padding: 1.5rem;
+  background-color: var(--onboarding-text-primary);
+  color: var(--onboarding-surface);
+}
+
+.schools-roi__eyebrow {
+  margin: 0;
+  color: color-mix(in srgb, var(--onboarding-surface) 72%, transparent);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.schools-roi__metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  margin: 1.5rem 0 0;
+}
+
+.schools-roi__metric {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--onboarding-surface) 16%, transparent);
+}
+
+.schools-roi__metric-label {
+  color: color-mix(in srgb, var(--onboarding-surface) 82%, transparent);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.schools-roi__metric-value {
+  margin: 0;
+  color: var(--onboarding-surface);
+  font-family: var(--font-heading);
+  font-size: 1.125rem;
+  font-weight: 700;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.schools-roi__net {
+  margin-top: 1.5rem;
+  padding: 1.25rem;
+  border: 1px solid color-mix(in srgb, var(--onboarding-surface) 18%, transparent);
+  border-radius: var(--onboarding-radius-md);
+  background: color-mix(in srgb, var(--onboarding-surface) 8%, transparent);
+}
+
+.schools-roi__net-value {
+  margin: 0.375rem 0 0;
+  color: var(--onboarding-surface);
+  font-family: var(--font-heading);
+  font-size: clamp(2rem, 5vw, 2.5rem);
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.schools-roi__assumption {
+  margin: 1.25rem 0 0;
+  color: color-mix(in srgb, var(--onboarding-surface) 65%, transparent);
+  font-size: 0.75rem;
+  line-height: 1.6;
+}
+
+@media (min-width: 768px) {
+  .schools-roi__inputs,
+  .schools-roi__results {
+    padding: 2.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .schools-roi__layout {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .schools-roi__metric {
+    align-items: flex-start;
+  }
+
+  .schools-roi__metric-value {
+    font-size: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .schools-roi__slider [data-slot='slider-thumb'] {
+    transition: none;
+  }
+}

@@ -3,6 +3,7 @@ import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Slider } from '@/components/ui/slider'
+import '@/styles/schools-roi-calculator.css'
 import {
   ADMIN_HOURLY_RATE,
   ADMIN_HOURS_PER_STAFF,
@@ -21,18 +22,15 @@ const SchoolsRoiCalculator = () => {
   const roi = estimateSchoolRoi({ staff, avgMonthlyWage: wage, vehicles })
 
   return (
-    <Card className="rounded-2xl border-border bg-card shadow-card overflow-hidden">
-      <div className="grid lg:grid-cols-2">
-        <div className="p-6 md:p-10 space-y-8">
-          <div>
-            <div className="flex items-baseline justify-between mb-3">
-              <Label htmlFor="roi-staff" className="text-sm font-semibold text-foreground">
+    <Card className="schools-roi">
+      <div className="schools-roi__layout">
+        <div className="schools-roi__inputs">
+          <div className="schools-roi__field">
+            <div className="schools-roi__field-heading">
+              <Label htmlFor="roi-staff" className="schools-roi__label">
                 Support and operations staff
               </Label>
-              <span
-                className="font-display text-2xl font-bold text-primary"
-                data-testid="roi-staff-value"
-              >
+              <span className="schools-roi__counter" data-testid="roi-staff-value">
                 {staff}
               </span>
             </div>
@@ -42,23 +40,23 @@ const SchoolsRoiCalculator = () => {
               min={5}
               max={150}
               step={1}
-              className="[&>span:first-child]:bg-muted"
+              className="schools-roi__slider"
               value={[staff]}
               onValueChange={(value) =>
                 setStaff(typeof value === 'number' ? value : (value[0] ?? staff))
               }
             />
-            <p className="text-xs text-muted-foreground mt-2">
+            <p className="schools-roi__help">
               Grounds, cleaning, maintenance, security, hostel, kitchen, drivers and coaches.
             </p>
           </div>
 
-          <div>
-            <div className="flex items-baseline justify-between mb-3">
-              <Label htmlFor="roi-vehicles" className="text-sm font-semibold text-foreground">
+          <div className="schools-roi__field">
+            <div className="schools-roi__field-heading">
+              <Label htmlFor="roi-vehicles" className="schools-roi__label">
                 School vehicles
               </Label>
-              <span className="font-display text-2xl font-bold text-primary">{vehicles}</span>
+              <span className="schools-roi__counter">{vehicles}</span>
             </div>
             <Slider
               id="roi-vehicles"
@@ -66,7 +64,7 @@ const SchoolsRoiCalculator = () => {
               min={0}
               max={20}
               step={1}
-              className="[&>span:first-child]:bg-muted"
+              className="schools-roi__slider"
               value={[vehicles]}
               onValueChange={(value) =>
                 setVehicles(typeof value === 'number' ? value : (value[0] ?? vehicles))
@@ -74,8 +72,8 @@ const SchoolsRoiCalculator = () => {
             />
           </div>
 
-          <div>
-            <Label htmlFor="roi-wage" className="text-sm font-semibold text-foreground">
+          <div className="schools-roi__field">
+            <Label htmlFor="roi-wage" className="schools-roi__label">
               Average monthly wage per staff member (R)
             </Label>
             <Input
@@ -86,54 +84,50 @@ const SchoolsRoiCalculator = () => {
               step={500}
               value={wage}
               onChange={(e) => setWage(Number(e.target.value))}
-              className="mt-2 max-w-50"
+              className="schools-roi__input"
             />
           </div>
         </div>
 
-        <div className="bg-hero-gradient geometric-pattern p-6 md:p-10 text-primary-foreground">
-          <p className="text-xs uppercase tracking-wide text-primary-foreground/70">
-            Estimated each month
-          </p>
-          <dl className="mt-6 space-y-5">
-            <div className="flex items-baseline justify-between gap-4 border-b border-primary-foreground/15 pb-4">
-              <dt className="text-sm text-primary-foreground/80">
+        <div className="schools-roi__results geometric-pattern">
+          <p className="schools-roi__eyebrow">Estimated each month</p>
+          <dl className="schools-roi__metrics">
+            <div className="schools-roi__metric">
+              <dt className="schools-roi__metric-label">
                 Admin time saved ({roi.adminHoursSaved} hrs)
               </dt>
-              <dd className="font-display text-xl font-bold" data-testid="roi-admin-saving">
+              <dd className="schools-roi__metric-value" data-testid="roi-admin-saving">
                 {formatRand(roi.adminSaving)}
               </dd>
             </div>
-            <div className="flex items-baseline justify-between gap-4 border-b border-primary-foreground/15 pb-4">
-              <dt className="text-sm text-primary-foreground/80">
-                Unverified hours no longer paid
-              </dt>
-              <dd className="font-display text-xl font-bold" data-testid="roi-leakage">
+            <div className="schools-roi__metric">
+              <dt className="schools-roi__metric-label">Unverified hours no longer paid</dt>
+              <dd className="schools-roi__metric-value" data-testid="roi-leakage">
                 {formatRand(roi.leakageRecovered)}
               </dd>
             </div>
-            <div className="flex items-baseline justify-between gap-4 border-b border-primary-foreground/15 pb-4">
-              <dt className="text-sm text-primary-foreground/80">Paper trip checks replaced</dt>
-              <dd className="font-display text-xl font-bold">{roi.tripChecksPerMonth}</dd>
+            <div className="schools-roi__metric">
+              <dt className="schools-roi__metric-label">Paper trip checks replaced</dt>
+              <dd className="schools-roi__metric-value">{roi.tripChecksPerMonth}</dd>
             </div>
-            <div className="flex items-baseline justify-between gap-4 border-b border-primary-foreground/15 pb-4">
-              <dt className="text-sm text-primary-foreground/80">EazyOps {roi.plan.name} plan</dt>
-              <dd className="font-display text-xl font-bold" data-testid="roi-plan-cost">
+            <div className="schools-roi__metric">
+              <dt className="schools-roi__metric-label">EazyOps {roi.plan.name} plan</dt>
+              <dd className="schools-roi__metric-value" data-testid="roi-plan-cost">
                 {roi.plan.monthlyCost === null ? 'Quoted' : `− ${formatRand(roi.plan.monthlyCost)}`}
               </dd>
             </div>
           </dl>
 
-          <div className="mt-6 rounded-xl bg-primary-foreground/10 border border-primary-foreground/15 p-5">
-            <p className="text-xs uppercase tracking-wide text-primary-foreground/70">
+          <div className="schools-roi__net">
+            <p className="schools-roi__eyebrow">
               {roi.netMonthlyBenefit === null ? 'Savings before plan cost' : 'Net monthly benefit'}
             </p>
-            <p className="font-display text-4xl font-bold mt-1" data-testid="roi-net">
+            <p className="schools-roi__net-value" data-testid="roi-net">
               {formatRand(roi.netMonthlyBenefit ?? roi.adminSaving + roi.leakageRecovered)}
             </p>
           </div>
 
-          <p className="text-xs text-primary-foreground/60 mt-5 leading-relaxed">
+          <p className="schools-roi__assumption">
             An estimate, not a quote. Assumes {Math.round(ADMIN_HOURS_PER_STAFF * 60)} minutes of
             register and timesheet admin per staff member each month at R{ADMIN_HOURLY_RATE} an
             hour, {PAYROLL_LEAKAGE_RATE * 100}% of payroll lost to unverified hours, and{' '}
