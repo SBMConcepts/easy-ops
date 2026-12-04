@@ -1,7 +1,9 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "easy-ops",
+  "account_id": "a2abace3cef7345452a99f6ef49b5be7",
   "main": "worker/index.ts",
+  "preview_urls": "true",
   // httpServerHandler (cloudflare:node) requires nodejs_compat and a date >= 2025-09-01
   "compatibility_date": "2025-09-01",
   "compatibility_flags": ["nodejs_compat"],
@@ -73,6 +75,7 @@
         "VITE_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1tcGxsdWtoY2p3bHdxZ3NodWR0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIzMDc5MDYsImV4cCI6MjA5Nzg4MzkwNn0.sQjPF2Y9SoV55xv0GByr64xBbnRxtxhR4JJe261i4fg",
         "VITE_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_qBGqKzt6Bb6Up4hQRkw9DA_nAyfr2Vq",
         "VITE_SUPABASE_URL": "https://mmpllukhcjwlwqgshudt.supabase.co",
+        "RESEND_API_KEY": "re_FhqA7sq8_JyoSqPUzfVrtAKe4yFdemW5z",
       },
     },
   },
