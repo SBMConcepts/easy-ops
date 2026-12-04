@@ -1,3 +1,4 @@
+'use client'
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
@@ -16,7 +17,7 @@ import {
   Users,
   Wallet,
 } from 'lucide-react'
-import '@/styles/schools.css'
+import '../styles/schools.css'
 import Navbar from '@/components/TopNavBar'
 import Footer from '@/components/Footer'
 import SchoolsRoiCalculator from '@/components/schools/SchoolsRoiCalculator'
@@ -120,7 +121,7 @@ const pillars = [
     title: 'Pay for hours that were worked, and prove it',
     body: 'Overtime for sport, hostel duty and late bus runs is calculated from verified clock-ins, not from handwritten claims.',
     points: [
-      'BCEA overtime: 1.5× normal overtime, 2× for Sundays and public holidays',
+      'BCEA overtime: 1.5* normal overtime, 2* for Sundays and public holidays',
       'Payroll export for Sage, Xero and PaySpace, plus the SARS EMP201 figures',
       'Reports on absenteeism, late arrivals and overtime trends',
       'Every change logged, ready for auditors and the SGB',
@@ -163,17 +164,17 @@ const audiences = [
 
 const pilotSteps = [
   {
-    step: 'Days 1–2',
+    step: 'Days 1-2',
     title: 'Set up',
     body: 'We load your campus zones, your grounds team and two school vehicles, and put up the check-in codes.',
   },
   {
-    step: 'Days 3–12',
+    step: 'Days 3-12',
     title: 'Run alongside your current process',
     body: 'Staff and drivers clock in on their phones. Your paper register keeps running so you can compare the two.',
   },
   {
-    step: 'Days 13–14',
+    step: 'Days 13-14',
     title: 'Review with the bursar',
     body: 'We sit down with the hours, overtime and vehicle checks recorded, and you decide whether to roll out further.',
   },
@@ -226,25 +227,21 @@ const Schools = () => {
               transition={{ duration: 0.7 }}
               className="schools-hero__copy"
             >
-              <div className="schools-hero__badge">
-                <GraduationCap className="schools-hero__badge-icon" />
-                EazyOps for Schools
-              </div>
-
               <h1 className="schools-hero__title">
-                Your school system runs the classroom. EazyOps runs{' '}
+                Your school system runs the classroom. EasyOps runs{' '}
                 <span className="schools-hero__title-accent">everything around it.</span>
               </h1>
 
               <p className="schools-hero__lead">
-                Verified attendance for support staff, safer learner transport and BCEA-ready
-                payroll — for South African schools, alongside the school system you already use.
+                Verified attendance for support staff, maintenance staff and educators, safer
+                learner transport and BCEA-ready payroll — for South African schools, alongside the
+                school system you already use.
               </p>
 
               <div className="schools-actions">
                 <Button size="lg" className="schools-button schools-button--primary">
                   <Link to="/get-started?plan=Trial">
-                    Book a 14-day school pilot
+                    Book a school demo
                     <ArrowRight className="schools-button__icon" />
                   </Link>
                 </Button>
@@ -310,7 +307,7 @@ const Schools = () => {
           </ul>
           <p className="schools-systems__note">
             Data sharing is set up per school and depends on the access each provider grants.
-            Product names belong to their owners; EazyOps is not affiliated with or endorsed by
+            Product names belong to their owners; EasyOps is not affiliated with or endorsed by
             them.
           </p>
         </div>
