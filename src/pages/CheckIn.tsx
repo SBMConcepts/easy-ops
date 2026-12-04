@@ -27,7 +27,7 @@ export default function CheckIn() {
 
   const canLog = hasPermission('write:org_attendance')
 
-  const { data: attendanceHistory = [], isLoading } = useAttendanceRecords()
+  const { data: attendanceHistory = [] } = useAttendanceRecords()
   const [selectedMethod, setSelectedMethod] = useState<'qr' | 'biometric' | 'ussd'>('qr')
   const [hoursWorked, setHoursWorked] = useState('8')
   const [overtime, setOvertime] = useState('0')
@@ -36,19 +36,33 @@ export default function CheckIn() {
     mutationFn: async () => {
       if (!currentUser?.auth0_user_id || !currentUser.org_id) throw new Error('Not initialized')
 
-      const dateStr = new Date().toISOString().split('T')[0]
-
+      const dateStr = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Africa/Johannesburg',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date())
       // Writes go through the Express API (service-role); org_attendance has RLS
       // enabled with no policies, so a direct authenticated-client insert is denied.
-      await apiFetch('org-attendance', {
-        method: 'POST',
-        body: JSON.stringify({
+      const attendancePayload = {
           date: dateStr,
           method: selectedMethod,
           hours_worked: Number(hoursWorked) || 0,
           overtime: Number(overtime) || 0,
-        }),
-      })
+        }
+      try {
+        await apiFetch('org-attendance', {
+          method: 'POST',
+          body: JSON.stringify(attendancePayload),
+        })
+      } catch (error) {
+        if (!(error instanceof Error) || !error.message.includes('Enable device location')) throw error
+        const location = await getCurrentLocation()
+        await apiFetch('org-attendance', {
+          method: 'POST',
+          body: JSON.stringify({ ...attendancePayload, ...location }),
+        })
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: attendanceKeys.all })
@@ -159,4 +173,17 @@ export default function CheckIn() {
       </div>
     </div>
   )
+}
+
+function getCurrentLocation(): Promise<{ latitude: number; longitude: number }> {
+  if (!navigator.geolocation) {
+    return Promise.reject(new Error('This device does not support location checks required by the campus.'))
+  }
+  return new Promise((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => resolve({ latitude: coords.latitude, longitude: coords.longitude }),
+      () => reject(new Error('Campus check-in needs location access. Enable location and try again.')),
+      { enableHighAccuracy: true, maximumAge: 60_000, timeout: 10_000 }
+    )
+  })
 }

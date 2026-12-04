@@ -1,5 +1,12 @@
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
+type SchoolOpsTable<Row, Required extends keyof Row> = {
+  Row: Row
+  Insert: Partial<Row> & Pick<Row, Required>
+  Update: Partial<Row>
+  Relationships: []
+}
+
 export type Database = {
   public: {
     Tables: {
@@ -532,6 +539,7 @@ export type Database = {
           method: Database['public']['Enums']['attendance_method']
           overtime: number
           site_id: string | null
+          school_campus_zone_id: string | null
           status: Database['public']['Enums']['attendance_status']
           updated_at: string
         }
@@ -546,6 +554,7 @@ export type Database = {
           method: Database['public']['Enums']['attendance_method']
           overtime?: number
           site_id?: string | null
+          school_campus_zone_id?: string | null
           status?: Database['public']['Enums']['attendance_status']
           updated_at?: string
         }
@@ -560,6 +569,7 @@ export type Database = {
           method?: Database['public']['Enums']['attendance_method']
           overtime?: number
           site_id?: string | null
+          school_campus_zone_id?: string | null
           status?: Database['public']['Enums']['attendance_status']
           updated_at?: string
         }
@@ -598,6 +608,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: 'org_sites'
             referencedColumns: ['auth0_org_id', 'id']
+          },
+          {
+            foreignKeyName: 'org_attendance_school_campus_zone_fkey'
+            columns: ['school_campus_zone_id', 'auth0_org_id']
+            isOneToOne: false
+            referencedRelation: 'school_campus_zones'
+            referencedColumns: ['id', 'auth0_org_id']
           },
         ]
       }
@@ -1518,6 +1535,181 @@ export type Database = {
           },
         ]
       }
+      school_campus_zones: SchoolOpsTable<
+        {
+          auth0_org_id: string
+          center_lat: number
+          center_lng: number
+          created_at: string
+          id: string
+          is_active: boolean
+          polygon_coordinates: Json | null
+          radius_meters: number
+          site_id: string | null
+          updated_at: string
+          zone_name: string
+          zone_type: string
+        },
+        'auth0_org_id' | 'center_lat' | 'center_lng' | 'zone_name'
+      >
+      school_vehicles: SchoolOpsTable<
+        {
+          auth0_org_id: string
+          created_at: string
+          current_latitude: number | null
+          current_longitude: number | null
+          current_speed_kmh: number | null
+          fleet_number: string | null
+          id: string
+          insurance_policy_number: string | null
+          is_active: boolean
+          last_gate_arrival_at: string | null
+          last_speed_alert_at: string | null
+          last_telematics_at: string | null
+          license_disc_expiry: string
+          make_model: string
+          passenger_capacity: number
+          registration_number: string
+          roadworthy_expiry: string
+          telematics_provider: string | null
+          telematics_unit_id: string | null
+          updated_at: string
+        },
+        | 'auth0_org_id'
+        | 'license_disc_expiry'
+        | 'make_model'
+        | 'registration_number'
+        | 'roadworthy_expiry'
+      >
+      school_driver_profiles: SchoolOpsTable<
+        {
+          auth0_org_id: string
+          auth0_user_id: string
+          child_protection_clearance_date: string | null
+          child_protection_clearance_expires_at: string | null
+          created_at: string
+          driver_license_number: string
+          id: string
+          last_breathalyzer_pass: string | null
+          license_codes: string[]
+          prdp_expiry: string
+          prdp_number: string
+          status: string
+          updated_at: string
+        },
+        | 'auth0_org_id'
+        | 'auth0_user_id'
+        | 'driver_license_number'
+        | 'prdp_expiry'
+        | 'prdp_number'
+      >
+      vehicle_inspections: SchoolOpsTable<
+        {
+          auth0_org_id: string
+          brakes_functional: boolean
+          created_at: string
+          driver_signature_sha256: string
+          driver_user_id: string
+          emergency_doors_clear: boolean
+          fire_extinguisher_valid: boolean
+          first_aid_kit_stocked: boolean
+          horn_functional: boolean
+          id: string
+          lights_functional: boolean
+          mirrors_intact: boolean
+          no_fluid_leaks: boolean
+          odometer_reading: number
+          passed: boolean
+          rejection_notes: string | null
+          seatbelts_intact: boolean
+          tires_condition: boolean
+          trip_name: string
+          trip_type: string
+          vehicle_id: string
+        },
+        | 'auth0_org_id'
+        | 'brakes_functional'
+        | 'driver_signature_sha256'
+        | 'driver_user_id'
+        | 'emergency_doors_clear'
+        | 'fire_extinguisher_valid'
+        | 'first_aid_kit_stocked'
+        | 'horn_functional'
+        | 'lights_functional'
+        | 'mirrors_intact'
+        | 'no_fluid_leaks'
+        | 'odometer_reading'
+        | 'passed'
+        | 'seatbelts_intact'
+        | 'tires_condition'
+        | 'trip_name'
+        | 'trip_type'
+        | 'vehicle_id'
+      >
+      vehicle_trips: SchoolOpsTable<
+        {
+          auth0_org_id: string
+          created_at: string
+          driver_user_id: string
+          end_lat: number | null
+          end_lng: number | null
+          end_time: string | null
+          id: string
+          inspection_id: string | null
+          learners_onboard_count: number
+          start_lat: number | null
+          start_lng: number | null
+          start_time: string | null
+          status: string
+          trip_name: string
+          updated_at: string
+          vehicle_id: string
+        },
+        'auth0_org_id' | 'driver_user_id' | 'trip_name' | 'vehicle_id'
+      >
+      school_mis_integrations: SchoolOpsTable<
+        {
+          api_endpoint: string | null
+          auth0_org_id: string
+          connection_mode: string
+          created_at: string
+          id: string
+          institution_code: string | null
+          last_error_message: string | null
+          last_sync_at: string | null
+          provider: string
+          sftp_host: string | null
+          sftp_username: string | null
+          sync_frequency: string
+          sync_status: string
+          updated_at: string
+        },
+        'auth0_org_id' | 'provider'
+      >
+      school_sync_logs: SchoolOpsTable<
+        {
+          auth0_org_id: string
+          created_at: string
+          direction: string
+          duration_ms: number | null
+          error_message: string | null
+          id: string
+          provider: string
+          records_synced: number
+          status: string
+        },
+        'auth0_org_id' | 'direction' | 'provider' | 'status'
+      >
+      school_campus_zone_role_access: SchoolOpsTable<
+        {
+          auth0_org_id: string
+          created_at: string
+          id: string
+          job_role_id: string
+          zone_id: string
+        },
+        'auth0_org_id' | 'job_role_id' | 'zone_id'
+      >
       users: {
         Row: {
           address: string | null

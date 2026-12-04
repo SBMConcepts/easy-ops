@@ -1,5 +1,12 @@
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
+type SchoolOpsTable<Row, Required extends keyof Row> = {
+  Row: Row
+  Insert: Partial<Row> & Pick<Row, Required>
+  Update: Partial<Row>
+  Relationships: []
+}
+
 export type Database = {
   public: {
     Tables: {
@@ -532,6 +539,7 @@ export type Database = {
           method: Database['public']['Enums']['attendance_method']
           overtime: number
           site_id: string | null
+          school_campus_zone_id: string | null
           status: Database['public']['Enums']['attendance_status']
           updated_at: string
         }
@@ -546,6 +554,7 @@ export type Database = {
           method: Database['public']['Enums']['attendance_method']
           overtime?: number
           site_id?: string | null
+          school_campus_zone_id?: string | null
           status?: Database['public']['Enums']['attendance_status']
           updated_at?: string
         }
@@ -560,6 +569,7 @@ export type Database = {
           method?: Database['public']['Enums']['attendance_method']
           overtime?: number
           site_id?: string | null
+          school_campus_zone_id?: string | null
           status?: Database['public']['Enums']['attendance_status']
           updated_at?: string
         }
@@ -598,6 +608,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: 'org_sites'
             referencedColumns: ['auth0_org_id', 'id']
+          },
+          {
+            foreignKeyName: 'org_attendance_school_campus_zone_fkey'
+            columns: ['school_campus_zone_id', 'auth0_org_id']
+            isOneToOne: false
+            referencedRelation: 'school_campus_zones'
+            referencedColumns: ['id', 'auth0_org_id']
           },
         ]
       }
@@ -1521,6 +1538,33 @@ export type Database = {
           },
         ]
       }
+      school_campus_zones: SchoolOpsTable<
+        {
+          auth0_org_id: string
+          center_lat: number
+          center_lng: number
+          created_at: string
+          id: string
+          is_active: boolean
+          polygon_coordinates: Json | null
+          radius_meters: number
+          site_id: string | null
+          updated_at: string
+          zone_name: string
+          zone_type: string
+        },
+        'auth0_org_id' | 'center_lat' | 'center_lng' | 'zone_name'
+      >
+      school_campus_zone_role_access: SchoolOpsTable<
+        {
+          auth0_org_id: string
+          created_at: string
+          id: string
+          job_role_id: string
+          zone_id: string
+        },
+        'auth0_org_id' | 'job_role_id' | 'zone_id'
+      >
       users: {
         Row: {
           address: string | null

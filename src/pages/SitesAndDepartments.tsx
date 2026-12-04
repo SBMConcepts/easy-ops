@@ -23,6 +23,7 @@ import {
 } from '../components/ui/select'
 import { toast } from 'sonner'
 import { Building2, MapPin, Plus, Pencil, Trash2, Loader2, Search } from 'lucide-react'
+import CampusZones from '../components/schools/CampusZones'
 import '../styles/sitesanddepartments.css'
 
 interface SiteRow {
@@ -319,6 +320,9 @@ export default function SitesAndDepartments() {
           <TabsTrigger value="shifts" className="sad-tabs__nav-trigger">
             Shifts ({filteredShifts.length})
           </TabsTrigger>
+          <TabsTrigger value="campus-zones" className="sad-tabs__nav-trigger">
+            Campus Zones
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="sites" className="sad-tabs__content">
@@ -570,6 +574,10 @@ export default function SitesAndDepartments() {
               )}
             </div>
           </div>
+        </TabsContent>
+
+        <TabsContent value="campus-zones" className="sad-tabs__content">
+          <CampusZones sites={sites} roles={roles} />
         </TabsContent>
       </Tabs>
 

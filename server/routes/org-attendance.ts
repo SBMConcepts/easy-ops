@@ -12,6 +12,15 @@ import type { Database } from '../types/supabase.js'
 type CheckInMethod = Database['public']['Enums']['attendance_method']
 type AttendanceStatus = Database['public']['Enums']['attendance_status']
 
+interface CampusZone {
+  id: string
+  site_id: string | null
+  center_lat: number
+  center_lng: number
+  radius_meters: number
+  polygon_coordinates: Database['public']['Tables']['school_campus_zones']['Row']['polygon_coordinates']
+}
+
 const CHECK_IN_METHODS = new Set<CheckInMethod>(['whatsapp', 'biometric', 'ussd', 'qr'])
 const ATTENDANCE_STATUSES = new Set<AttendanceStatus>(['present', 'absent', 'leave', 'sick_leave'])
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
@@ -29,7 +38,55 @@ function readDateParam(value: unknown): string | null | undefined {
   if (typeof value !== 'string' || !DATE_PATTERN.test(value)) return null
 
   const parsed = new Date(`${value}T00:00:00.000Z`)
+  if (Number.isNaN(parsed.getTime())) return null
   return parsed.toISOString().slice(0, 10) === value ? value : null
+}
+
+function isCoordinatePair(value: unknown): value is [number, number] {
+  return (
+    Array.isArray(value) &&
+    value.length >= 2 &&
+    typeof value[0] === 'number' &&
+    Number.isFinite(value[0]) &&
+    value[0] >= -90 &&
+    value[0] <= 90 &&
+    typeof value[1] === 'number' &&
+    Number.isFinite(value[1]) &&
+    value[1] >= -180 &&
+    value[1] <= 180
+  )
+}
+
+function isWithinPolygon(latitude: number, longitude: number, polygon: unknown): boolean {
+  if (!Array.isArray(polygon) || polygon.length < 4 || !polygon.every(isCoordinatePair)) {
+    return false
+  }
+  let inside = false
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [latI, lngI] = polygon[i]
+    const [latJ, lngJ] = polygon[j]
+    const intersects =
+      (lngI > longitude) !== (lngJ > longitude) &&
+      latitude < ((latJ - latI) * (longitude - lngI)) / (lngJ - lngI) + latI
+    if (intersects) inside = !inside
+  }
+  return inside
+}
+
+function isInsideCampusZone(latitude: number, longitude: number, zone: CampusZone): boolean {
+  if (zone.polygon_coordinates !== null) {
+    return isWithinPolygon(latitude, longitude, zone.polygon_coordinates)
+  }
+  const radians = (degrees: number) => (degrees * Math.PI) / 180
+  const lat1 = radians(latitude)
+  const lat2 = radians(zone.center_lat)
+  const deltaLat = lat2 - lat1
+  const deltaLng = radians(zone.center_lng - longitude)
+  const a =
+    Math.sin(deltaLat / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(deltaLng / 2) ** 2
+  const distanceMeters = 6_371_000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+  return distanceMeters <= zone.radius_meters
 }
 
 const router = Router()
@@ -46,7 +103,7 @@ export function createGetOrgAttendanceHandler(supabase: typeof supabaseAdmin = s
     let attendanceQuery = supabase
       .from('org_attendance')
       .select(
-        'id, auth0_org_id, auth0_user_id, date, method, status, hours_worked, overtime, created_at, department_id, site_id'
+        'id, auth0_org_id, auth0_user_id, date, method, status, hours_worked, overtime, created_at, department_id, site_id, school_campus_zone_id'
       )
       .eq('auth0_org_id', req.orgId!)
     if (dateFrom) attendanceQuery = attendanceQuery.gte('date', dateFrom)
@@ -159,13 +216,16 @@ export function createPostOrgAttendanceHandler(supabase: typeof supabaseAdmin = 
       auth0_org_id?: string
       auth0_user_id?: string
       date?: string
+      latitude?: number
+      longitude?: number
       method?: string
       hours_worked?: number
       overtime?: number
       status?: string
     }
     const status = body.status ?? 'present'
-    if (!body.date || !isCheckInMethod(body.method) || !isAttendanceStatus(status)) {
+    const date = readDateParam(body.date)
+    if (!date || !isCheckInMethod(body.method) || !isAttendanceStatus(status)) {
       res.status(400).json({ error: 'date and a valid check-in method are required.' })
       return
     }
@@ -174,18 +234,88 @@ export function createPostOrgAttendanceHandler(supabase: typeof supabaseAdmin = 
     // captures where they checked in. Resolved server-side from the membership,
     // never trusted from the request body. department_id is NOT NULL on
     // org_attendance, so a member with no department assigned cannot check in.
-    const { data: membership } = await supabase
+    const { data: membership, error: membershipError } = await supabase
       .from('org_members')
-      .select('department_id, site_id')
+      .select('department_id, site_id, job_role_id')
       .eq('auth0_org_id', req.orgId!)
       .eq('auth0_user_id', req.auth?.sub ?? '')
       .maybeSingle()
 
+    if (membershipError) {
+      res.status(500).json({ error: membershipError.message })
+      return
+    }
     if (!membership?.department_id) {
       res.status(400).json({
         error: 'You must have an assigned department before you can check in. Contact an admin.',
       })
       return
+    }
+
+    const { data: zones, error: zonesError } = await supabase
+      .from('school_campus_zones')
+      .select('id, site_id, center_lat, center_lng, radius_meters, polygon_coordinates')
+      .eq('auth0_org_id', req.orgId!)
+      .eq('is_active', true)
+      .order('zone_name')
+    if (zonesError) {
+      res.status(500).json({ error: 'Campus zones could not be verified.' })
+      return
+    }
+
+    const relevantZones = ((zones ?? []) as CampusZone[]).filter(
+      (zone) => zone.site_id === null || zone.site_id === membership.site_id
+    )
+    let schoolCampusZoneId: string | null = null
+    if (relevantZones.length > 0) {
+      const { latitude, longitude } = body
+      if (
+        typeof latitude !== 'number' ||
+        typeof longitude !== 'number' ||
+        !Number.isFinite(latitude) ||
+        !Number.isFinite(longitude) ||
+        latitude < -90 ||
+        latitude > 90 ||
+        longitude < -180 ||
+        longitude > 180
+      ) {
+        res.status(400).json({ error: 'Enable device location to check in to this campus.' })
+        return
+      }
+
+      const matchingZones = relevantZones.filter((zone) =>
+        isInsideCampusZone(latitude, longitude, zone)
+      )
+      if (matchingZones.length === 0) {
+        res.status(403).json({ error: 'Your location is outside the configured campus zones.' })
+        return
+      }
+
+      const { data: roleAccess, error: roleAccessError } = await supabase
+        .from('school_campus_zone_role_access')
+        .select('zone_id, job_role_id')
+        .eq('auth0_org_id', req.orgId!)
+        .in('zone_id', matchingZones.map((zone) => zone.id))
+      if (roleAccessError) {
+        res.status(500).json({ error: 'Campus zone role access could not be verified.' })
+        return
+      }
+
+      const roleIdsByZone = new Map<string, string[]>()
+      for (const assignment of roleAccess ?? []) {
+        const roleIds = roleIdsByZone.get(assignment.zone_id) ?? []
+        roleIds.push(assignment.job_role_id)
+        roleIdsByZone.set(assignment.zone_id, roleIds)
+      }
+      const allowedZone = matchingZones.find((zone) => {
+        const allowedRoles = roleIdsByZone.get(zone.id) ?? []
+        return allowedRoles.length === 0 || (!!membership.job_role_id && allowedRoles.includes(membership.job_role_id))
+      })
+      if (!allowedZone) {
+        res.status(403).json({ error: 'Your job role is not permitted to check in at this campus zone.' })
+        return
+      }
+      schoolCampusZoneId = allowedZone.id
     }
 
     const { data, error } = await supabase
@@ -194,18 +324,19 @@ export function createPostOrgAttendanceHandler(supabase: typeof supabaseAdmin = 
         {
           auth0_org_id: req.orgId!,
           auth0_user_id: req.auth?.sub ?? '',
-          date: body.date,
+          date,
           method: body.method,
           status,
           hours_worked: Number(body.hours_worked ?? 0),
           overtime: Number(body.overtime ?? 0),
           department_id: membership.department_id,
           site_id: membership.site_id ?? null,
+          school_campus_zone_id: schoolCampusZoneId,
         },
         { onConflict: 'auth0_user_id,auth0_org_id,date' }
       )
       .select(
-        'id, auth0_org_id, auth0_user_id, date, method, status, hours_worked, overtime, created_at, department_id, site_id'
+        'id, auth0_org_id, auth0_user_id, date, method, status, hours_worked, overtime, created_at, department_id, site_id, school_campus_zone_id'
       )
       .single()
     if (error) {

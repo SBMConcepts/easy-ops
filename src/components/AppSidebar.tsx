@@ -32,6 +32,8 @@ import {
   FileSpreadsheet,
   LifeBuoy,
   HardHat,
+  Bus,
+  PlugZap,
 } from 'lucide-react'
 
 interface NavItem {
@@ -112,6 +114,20 @@ const navItems: NavItem[] = [
     icon: HardHat,
     roles: ['owner', 'admin', 'manager', 'member'],
     tooltip: 'Run shift-start safety checklists and log signed incident reports',
+  },
+  {
+    title: 'School Fleet',
+    url: '/app/school-fleet',
+    icon: Bus,
+    roles: ['owner', 'admin', 'manager', 'member'],
+    tooltip: 'Manage school vehicles, driver compliance, and trips',
+  },
+  {
+    title: 'Education Connect',
+    url: '/app/education-connect',
+    icon: PlugZap,
+    roles: ['owner', 'admin', 'manager'],
+    tooltip: 'Configure school MIS integrations and attendance exports',
   },
   {
     title: 'Settings',

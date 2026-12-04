@@ -14,6 +14,8 @@ const LabourForecasting = lazy(() => import('./pages/LabourForecasting'))
 const PayrollExport = lazy(() => import('./pages/PayrollExport'))
 const SupportCenter = lazy(() => import('./pages/SupportCenter'))
 const SafetyOps = lazy(() => import('./pages/SafetyOps'))
+const SchoolFleet = lazy(() => import('./pages/SchoolFleet'))
+const EducationConnect = lazy(() => import('./pages/EducationConnect'))
 const GetStarted = lazy(() => import('./pages/GetStarted'))
 const Index = lazy(() => import('./pages/Index'))
 const Register = lazy(() => import('./pages/Register'))
@@ -193,6 +195,24 @@ const WorkspaceShell = () => {
             element={
               <ProtectedRoute allowedRoles={['owner', 'admin', 'manager', 'member']}>
                 <SafetyOps />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="school-fleet"
+            element={
+              <ProtectedRoute allowedRoles={['owner', 'admin', 'manager', 'member']}>
+                <SchoolFleet />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="education-connect"
+            element={
+              <ProtectedRoute allowedRoles={['owner', 'admin', 'manager']}>
+                <EducationConnect />
               </ProtectedRoute>
             }
           />
