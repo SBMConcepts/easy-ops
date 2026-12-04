@@ -8,7 +8,15 @@ import {
   type RefObject,
 } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Bus, CheckCircle2, CircleAlert, ClipboardCheck, Plus, ShieldCheck } from 'lucide-react'
+import {
+  AlertTriangle,
+  Bus,
+  CheckCircle2,
+  CircleAlert,
+  ClipboardCheck,
+  Plus,
+  ShieldCheck,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '../contexts/AuthContext'
 import { useDB } from '../contexts/DatabaseContext'
@@ -49,7 +57,9 @@ const CHECKLIST = [
 type ChecklistField = (typeof CHECKLIST)[number][0]
 type ChecklistValues = Record<ChecklistField, boolean>
 
-const EMPTY_CHECKLIST = Object.fromEntries(CHECKLIST.map(([field]) => [field, false])) as ChecklistValues
+const EMPTY_CHECKLIST = Object.fromEntries(
+  CHECKLIST.map(([field]) => [field, false])
+) as ChecklistValues
 
 interface Vehicle {
   id: string
@@ -294,7 +304,8 @@ export default function SchoolFleet() {
   })
 
   const vehicleNames = useMemo(
-    () => new Map((data?.vehicles ?? []).map((vehicle) => [vehicle.id, vehicle.registration_number])),
+    () =>
+      new Map((data?.vehicles ?? []).map((vehicle) => [vehicle.id, vehicle.registration_number])),
     [data?.vehicles]
   )
   const memberNames = useMemo(
@@ -310,7 +321,9 @@ export default function SchoolFleet() {
   ).length
   const inspections = data?.inspections ?? []
   const passRate = inspections.length
-    ? Math.round((inspections.filter((inspection) => inspection.passed).length / inspections.length) * 100)
+    ? Math.round(
+        (inspections.filter((inspection) => inspection.passed).length / inspections.length) * 100
+      )
     : null
 
   const saveVehicle = useMutation({
@@ -366,7 +379,8 @@ export default function SchoolFleet() {
       setDriverForm(initialDriverForm)
       toast.success('Driver compliance profile saved')
     },
-    onError: (saveError: Error) => toast.error(saveError.message || 'Driver profile could not be saved'),
+    onError: (saveError: Error) =>
+      toast.error(saveError.message || 'Driver profile could not be saved'),
   })
 
   const submitInspection = useMutation({
@@ -393,9 +407,7 @@ export default function SchoolFleet() {
       if (invokeError) {
         const context = invokeError.context
         if (context instanceof Response) {
-          const responseBody = (await context.json().catch(() => null)) as
-            | { error?: string }
-            | null
+          const responseBody = (await context.json().catch(() => null)) as { error?: string } | null
           throw new Error(responseBody?.error || invokeError.message)
         }
         throw invokeError
@@ -452,8 +464,12 @@ export default function SchoolFleet() {
           <h1>School Fleet &amp; Transport</h1>
           <p>Manage vehicles, driver compliance, safety inspections, and live trips.</p>
         </div>
-        <Button onClick={() => openInspection(data?.vehicles.find((vehicle) => vehicle.is_active)?.id ?? '')}
-          disabled={!data?.vehicles.some((vehicle) => vehicle.is_active)}>
+        <Button
+          onClick={() =>
+            openInspection(data?.vehicles.find((vehicle) => vehicle.is_active)?.id ?? '')
+          }
+          disabled={!data?.vehicles.some((vehicle) => vehicle.is_active)}
+        >
           <ClipboardCheck aria-hidden="true" />
           Start pre-trip inspection
         </Button>
@@ -472,12 +488,18 @@ export default function SchoolFleet() {
           value={expiringDrivers}
           warning={expiringDrivers > 0}
         />
-        <MetricCard icon={<CheckCircle2 />} label="Inspection pass rate · 30 days" value={passRate === null ? '—' : `${passRate}%`} />
+        <MetricCard
+          icon={<CheckCircle2 />}
+          label="Inspection pass rate · 30 days"
+          value={passRate === null ? '—' : `${passRate}%`}
+        />
       </section>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="fleet-tabs">
         <TabsList className="fleet-tabs__list">
-          <TabsTrigger value="vehicles">Vehicle registry ({data?.vehicles.length ?? 0})</TabsTrigger>
+          <TabsTrigger value="vehicles">
+            Vehicle registry ({data?.vehicles.length ?? 0})
+          </TabsTrigger>
           <TabsTrigger value="drivers">Driver compliance ({data?.drivers.length ?? 0})</TabsTrigger>
           <TabsTrigger value="trips">Live trip board ({activeTrips.length})</TabsTrigger>
         </TabsList>
@@ -532,7 +554,11 @@ export default function SchoolFleet() {
                         {vehicle.current_latitude !== null && vehicle.current_longitude !== null
                           ? `${vehicle.current_latitude.toFixed(5)}, ${vehicle.current_longitude.toFixed(5)}`
                           : 'No telemetry'}
-                        {vehicle.last_gate_arrival_at && <span>Gate {new Date(vehicle.last_gate_arrival_at).toLocaleTimeString()}</span>}
+                        {vehicle.last_gate_arrival_at && (
+                          <span>
+                            Gate {new Date(vehicle.last_gate_arrival_at).toLocaleTimeString()}
+                          </span>
+                        )}
                         {vehicle.last_speed_alert_at && (
                           <span className="fleet-alert-text">
                             Speed alert · {vehicle.current_speed_kmh ?? '—'} km/h
@@ -553,7 +579,9 @@ export default function SchoolFleet() {
                   ))}
                 </tbody>
               </table>
-              {data?.vehicles.length === 0 && <EmptyState text="No fleet vehicles have been added." />}
+              {data?.vehicles.length === 0 && (
+                <EmptyState text="No fleet vehicles have been added." />
+              )}
             </div>
           </section>
         </TabsContent>
@@ -586,13 +614,17 @@ export default function SchoolFleet() {
                   {(data?.drivers ?? []).map((driver) => (
                     <tr key={driver.id}>
                       <td>
-                        <strong>{memberNames.get(driver.auth0_user_id) ?? driver.auth0_user_id}</strong>
+                        <strong>
+                          {memberNames.get(driver.auth0_user_id) ?? driver.auth0_user_id}
+                        </strong>
                         <span>Licence {driver.driver_license_number}</span>
                       </td>
                       <td>{driver.license_codes.join(', ')}</td>
                       <td>
                         {driver.prdp_number}
-                        <span><ExpiryBadge date={driver.prdp_expiry} /></span>
+                        <span>
+                          <ExpiryBadge date={driver.prdp_expiry} />
+                        </span>
                       </td>
                       <td>
                         {driver.child_protection_clearance_date ? 'Recorded' : 'Missing'}
@@ -601,7 +633,13 @@ export default function SchoolFleet() {
                         </span>
                       </td>
                       <td>
-                        <span className={driver.status === 'active' ? 'fleet-badge fleet-badge--good' : 'fleet-badge fleet-badge--warning'}>
+                        <span
+                          className={
+                            driver.status === 'active'
+                              ? 'fleet-badge fleet-badge--good'
+                              : 'fleet-badge fleet-badge--warning'
+                          }
+                        >
                           {driver.status.replaceAll('_', ' ')}
                         </span>
                       </td>
@@ -609,7 +647,9 @@ export default function SchoolFleet() {
                   ))}
                 </tbody>
               </table>
-              {data?.drivers.length === 0 && <EmptyState text="No driver compliance profiles have been added." />}
+              {data?.drivers.length === 0 && (
+                <EmptyState text="No driver compliance profiles have been added." />
+              )}
             </div>
           </section>
         </TabsContent>
@@ -625,7 +665,9 @@ export default function SchoolFleet() {
             <div className="fleet-trip-list">
               {(data?.trips ?? []).map((trip) => (
                 <article className="fleet-trip" key={trip.id}>
-                  <div className="fleet-trip__icon"><Bus aria-hidden="true" /></div>
+                  <div className="fleet-trip__icon">
+                    <Bus aria-hidden="true" />
+                  </div>
                   <div className="fleet-trip__details">
                     <strong>{trip.trip_name}</strong>
                     <span>
@@ -634,8 +676,14 @@ export default function SchoolFleet() {
                     </span>
                   </div>
                   <span>{trip.learners_onboard_count} learners</span>
-                  <span className={`fleet-badge fleet-badge--${trip.status}`}>{trip.status.replaceAll('_', ' ')}</span>
-                  <time>{trip.start_time ? new Date(trip.start_time).toLocaleString() : 'Not dispatched'}</time>
+                  <span className={`fleet-badge fleet-badge--${trip.status}`}>
+                    {trip.status.replaceAll('_', ' ')}
+                  </span>
+                  <time>
+                    {trip.start_time
+                      ? new Date(trip.start_time).toLocaleString()
+                      : 'Not dispatched'}
+                  </time>
                 </article>
               ))}
               {data?.trips.length === 0 && <EmptyState text="No trips have been recorded." />}
@@ -648,45 +696,110 @@ export default function SchoolFleet() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Add fleet vehicle</DialogTitle>
-            <DialogDescription>Enter the registration, safety expiry dates, and optional tracker ID.</DialogDescription>
+            <DialogDescription>
+              Enter the registration, safety expiry dates, and optional tracker ID.
+            </DialogDescription>
           </DialogHeader>
           <form className="fleet-form" onSubmit={(event) => saveVehicle.mutate(event)}>
             <div className="fleet-form__grid">
               <FormField label="Registration number" required>
-                <Input required value={vehicleForm.registration_number} onChange={(event) => setVehicleForm({ ...vehicleForm, registration_number: event.target.value })} />
+                <Input
+                  required
+                  value={vehicleForm.registration_number}
+                  onChange={(event) =>
+                    setVehicleForm({ ...vehicleForm, registration_number: event.target.value })
+                  }
+                />
               </FormField>
               <FormField label="Fleet number">
-                <Input value={vehicleForm.fleet_number} onChange={(event) => setVehicleForm({ ...vehicleForm, fleet_number: event.target.value })} />
+                <Input
+                  value={vehicleForm.fleet_number}
+                  onChange={(event) =>
+                    setVehicleForm({ ...vehicleForm, fleet_number: event.target.value })
+                  }
+                />
               </FormField>
               <FormField label="Make and model" required>
-                <Input required value={vehicleForm.make_model} onChange={(event) => setVehicleForm({ ...vehicleForm, make_model: event.target.value })} />
+                <Input
+                  required
+                  value={vehicleForm.make_model}
+                  onChange={(event) =>
+                    setVehicleForm({ ...vehicleForm, make_model: event.target.value })
+                  }
+                />
               </FormField>
               <FormField label="Passenger capacity" required>
-                <Input required min="1" max="100" type="number" value={vehicleForm.passenger_capacity} onChange={(event) => setVehicleForm({ ...vehicleForm, passenger_capacity: event.target.value })} />
+                <Input
+                  required
+                  min="1"
+                  max="100"
+                  type="number"
+                  value={vehicleForm.passenger_capacity}
+                  onChange={(event) =>
+                    setVehicleForm({ ...vehicleForm, passenger_capacity: event.target.value })
+                  }
+                />
               </FormField>
               <FormField label="Telematics provider">
-                <Select value={vehicleForm.telematics_provider || 'manual'} onValueChange={(value) => setVehicleForm({ ...vehicleForm, telematics_provider: value === 'manual' ? '' : value })}>
-                  <SelectTrigger><SelectValue placeholder="Select provider" /></SelectTrigger>
+                <Select
+                  value={vehicleForm.telematics_provider || 'manual'}
+                  onValueChange={(value) =>
+                    setVehicleForm({
+                      ...vehicleForm,
+                      telematics_provider: value === 'manual' ? '' : (value ?? ''),
+                    })
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select provider" />
+                  </SelectTrigger>
                   <SelectContent>
-                    {['manual', 'cartrack', 'netstar', 'tracker', 'mix_telematics', 'other'].map((provider) => (
-                      <SelectItem key={provider} value={provider}>{provider.replaceAll('_', ' ')}</SelectItem>
-                    ))}
+                    {['manual', 'cartrack', 'netstar', 'tracker', 'mix_telematics', 'other'].map(
+                      (provider) => (
+                        <SelectItem key={provider} value={provider}>
+                          {provider.replaceAll('_', ' ')}
+                        </SelectItem>
+                      )
+                    )}
                   </SelectContent>
                 </Select>
               </FormField>
               <FormField label="Tracker unit ID">
-                <Input value={vehicleForm.telematics_unit_id} onChange={(event) => setVehicleForm({ ...vehicleForm, telematics_unit_id: event.target.value })} />
+                <Input
+                  value={vehicleForm.telematics_unit_id}
+                  onChange={(event) =>
+                    setVehicleForm({ ...vehicleForm, telematics_unit_id: event.target.value })
+                  }
+                />
               </FormField>
               <FormField label="Licence disc expiry" required>
-                <Input required type="date" value={vehicleForm.license_disc_expiry} onChange={(event) => setVehicleForm({ ...vehicleForm, license_disc_expiry: event.target.value })} />
+                <Input
+                  required
+                  type="date"
+                  value={vehicleForm.license_disc_expiry}
+                  onChange={(event) =>
+                    setVehicleForm({ ...vehicleForm, license_disc_expiry: event.target.value })
+                  }
+                />
               </FormField>
               <FormField label="Roadworthy expiry" required>
-                <Input required type="date" value={vehicleForm.roadworthy_expiry} onChange={(event) => setVehicleForm({ ...vehicleForm, roadworthy_expiry: event.target.value })} />
+                <Input
+                  required
+                  type="date"
+                  value={vehicleForm.roadworthy_expiry}
+                  onChange={(event) =>
+                    setVehicleForm({ ...vehicleForm, roadworthy_expiry: event.target.value })
+                  }
+                />
               </FormField>
             </div>
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setVehicleDialogOpen(false)}>Cancel</Button>
-              <Button type="submit" disabled={saveVehicle.isPending}>{saveVehicle.isPending ? 'Saving…' : 'Add vehicle'}</Button>
+              <Button type="button" variant="outline" onClick={() => setVehicleDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={saveVehicle.isPending}>
+                {saveVehicle.isPending ? 'Saving…' : 'Add vehicle'}
+              </Button>
             </DialogFooter>
           </form>
         </DialogContent>
@@ -696,44 +809,102 @@ export default function SchoolFleet() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Driver compliance profile</DialogTitle>
-            <DialogDescription>Only active workspace members can be assigned as drivers.</DialogDescription>
+            <DialogDescription>
+              Only active workspace members can be assigned as drivers.
+            </DialogDescription>
           </DialogHeader>
           <form className="fleet-form" onSubmit={(event) => saveDriver.mutate(event)}>
             <div className="fleet-form__grid">
               <FormField label="Workspace member" required>
-                <Select required value={driverForm.auth0_user_id} onValueChange={(value) => setDriverForm({ ...driverForm, auth0_user_id: value })}>
-                  <SelectTrigger><SelectValue placeholder="Select a driver" /></SelectTrigger>
+                <Select
+                  required
+                  value={driverForm.auth0_user_id}
+                  onValueChange={(value) =>
+                    setDriverForm({ ...driverForm, auth0_user_id: value ?? '' })
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select a driver" />
+                  </SelectTrigger>
                   <SelectContent>
                     {(data?.members ?? []).map((member) => (
                       <SelectItem key={member.auth0_user_id} value={member.auth0_user_id}>
-                        {member.full_name}{member.employee_code ? ` · ${member.employee_code}` : ''}
+                        {member.full_name}
+                        {member.employee_code ? ` · ${member.employee_code}` : ''}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </FormField>
               <FormField label="Driver licence number" required>
-                <Input required value={driverForm.driver_license_number} onChange={(event) => setDriverForm({ ...driverForm, driver_license_number: event.target.value })} />
+                <Input
+                  required
+                  value={driverForm.driver_license_number}
+                  onChange={(event) =>
+                    setDriverForm({ ...driverForm, driver_license_number: event.target.value })
+                  }
+                />
               </FormField>
               <FormField label="Licence codes (comma-separated)" required>
-                <Input required value={driverForm.license_codes} onChange={(event) => setDriverForm({ ...driverForm, license_codes: event.target.value })} />
+                <Input
+                  required
+                  value={driverForm.license_codes}
+                  onChange={(event) =>
+                    setDriverForm({ ...driverForm, license_codes: event.target.value })
+                  }
+                />
               </FormField>
               <FormField label="PrDP number" required>
-                <Input required value={driverForm.prdp_number} onChange={(event) => setDriverForm({ ...driverForm, prdp_number: event.target.value })} />
+                <Input
+                  required
+                  value={driverForm.prdp_number}
+                  onChange={(event) =>
+                    setDriverForm({ ...driverForm, prdp_number: event.target.value })
+                  }
+                />
               </FormField>
               <FormField label="PrDP expiry" required>
-                <Input required type="date" value={driverForm.prdp_expiry} onChange={(event) => setDriverForm({ ...driverForm, prdp_expiry: event.target.value })} />
+                <Input
+                  required
+                  type="date"
+                  value={driverForm.prdp_expiry}
+                  onChange={(event) =>
+                    setDriverForm({ ...driverForm, prdp_expiry: event.target.value })
+                  }
+                />
               </FormField>
               <FormField label="Clearance issue date">
-                <Input type="date" value={driverForm.child_protection_clearance_date} onChange={(event) => setDriverForm({ ...driverForm, child_protection_clearance_date: event.target.value })} />
+                <Input
+                  type="date"
+                  value={driverForm.child_protection_clearance_date}
+                  onChange={(event) =>
+                    setDriverForm({
+                      ...driverForm,
+                      child_protection_clearance_date: event.target.value,
+                    })
+                  }
+                />
               </FormField>
               <FormField label="Clearance expiry date">
-                <Input type="date" value={driverForm.child_protection_clearance_expires_at} onChange={(event) => setDriverForm({ ...driverForm, child_protection_clearance_expires_at: event.target.value })} />
+                <Input
+                  type="date"
+                  value={driverForm.child_protection_clearance_expires_at}
+                  onChange={(event) =>
+                    setDriverForm({
+                      ...driverForm,
+                      child_protection_clearance_expires_at: event.target.value,
+                    })
+                  }
+                />
               </FormField>
             </div>
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setDriverDialogOpen(false)}>Cancel</Button>
-              <Button type="submit" disabled={saveDriver.isPending || !driverForm.auth0_user_id}>{saveDriver.isPending ? 'Saving…' : 'Save driver'}</Button>
+              <Button type="button" variant="outline" onClick={() => setDriverDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={saveDriver.isPending || !driverForm.auth0_user_id}>
+                {saveDriver.isPending ? 'Saving…' : 'Save driver'}
+              </Button>
             </DialogFooter>
           </form>
         </DialogContent>
@@ -743,28 +914,44 @@ export default function SchoolFleet() {
         <DialogContent className="fleet-inspection-dialog">
           <DialogHeader>
             <DialogTitle>Pre-trip safety inspection</DialogTitle>
-            <DialogDescription>All ten checks and a driver signature are required. A failed check rejects the trip.</DialogDescription>
+            <DialogDescription>
+              All ten checks and a driver signature are required. A failed check rejects the trip.
+            </DialogDescription>
           </DialogHeader>
           <form className="fleet-form" onSubmit={(event) => submitInspection.mutate(event)}>
             <div className="fleet-form__grid">
               <FormField label="Vehicle" required>
-                <Select required value={inspectionVehicleId} onValueChange={setInspectionVehicleId}>
-                  <SelectTrigger><SelectValue placeholder="Select vehicle" /></SelectTrigger>
+                <Select
+                  required
+                  value={inspectionVehicleId}
+                  onValueChange={(value) => setInspectionVehicleId(value ?? '')}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select vehicle" />
+                  </SelectTrigger>
                   <SelectContent>
-                    {(data?.vehicles ?? []).filter((vehicle) => vehicle.is_active).map((vehicle) => (
-                      <SelectItem key={vehicle.id} value={vehicle.id}>
-                        {vehicle.registration_number} · {vehicle.make_model}
-                      </SelectItem>
-                    ))}
+                    {(data?.vehicles ?? [])
+                      .filter((vehicle) => vehicle.is_active)
+                      .map((vehicle) => (
+                        <SelectItem key={vehicle.id} value={vehicle.id}>
+                          {vehicle.registration_number} · {vehicle.make_model}
+                        </SelectItem>
+                      ))}
                   </SelectContent>
                 </Select>
               </FormField>
               <FormField label="Trip name" required>
-                <Input required value={tripName} onChange={(event) => setTripName(event.target.value)} />
+                <Input
+                  required
+                  value={tripName}
+                  onChange={(event) => setTripName(event.target.value)}
+                />
               </FormField>
               <FormField label="Trip type" required>
-                <Select value={tripType} onValueChange={setTripType}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                <Select value={tripType} onValueChange={(value) => setTripType(value ?? '')}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
                     {[
                       ['morning_pickup', 'Morning pickup'],
@@ -772,15 +959,31 @@ export default function SchoolFleet() {
                       ['sports_tour', 'Sports tour'],
                       ['maintenance', 'Maintenance'],
                       ['charter', 'Charter'],
-                    ].map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
+                    ].map(([value, label]) => (
+                      <SelectItem key={value} value={value}>
+                        {label}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </FormField>
               <FormField label="Odometer reading" required>
-                <Input required min="0" step="0.1" type="number" value={odometer} onChange={(event) => setOdometer(event.target.value)} />
+                <Input
+                  required
+                  min="0"
+                  step="0.1"
+                  type="number"
+                  value={odometer}
+                  onChange={(event) => setOdometer(event.target.value)}
+                />
               </FormField>
               <FormField label="Learners onboard">
-                <Input min="0" type="number" value={learners} onChange={(event) => setLearners(event.target.value)} />
+                <Input
+                  min="0"
+                  type="number"
+                  value={learners}
+                  onChange={(event) => setLearners(event.target.value)}
+                />
               </FormField>
             </div>
             <div className="fleet-checklist">
@@ -790,7 +993,9 @@ export default function SchoolFleet() {
                   <input
                     type="checkbox"
                     checked={checklist[field]}
-                    onChange={(event) => setChecklist({ ...checklist, [field]: event.target.checked })}
+                    onChange={(event) =>
+                      setChecklist({ ...checklist, [field]: event.target.checked })
+                    }
                   />
                   <span>{label}</span>
                 </label>
@@ -801,7 +1006,13 @@ export default function SchoolFleet() {
               <SignaturePad canvasRef={signatureRef} onClear={clearSignature} />
             </div>
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setInspectionDialogOpen(false)}>Cancel</Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setInspectionDialogOpen(false)}
+              >
+                Cancel
+              </Button>
               <Button type="submit" disabled={submitInspection.isPending || !inspectionVehicleId}>
                 {submitInspection.isPending ? 'Submitting…' : 'Submit inspection & start trip'}
               </Button>

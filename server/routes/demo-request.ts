@@ -48,7 +48,7 @@ router.post('/api/demo-request', async (req: Request, res: Response) => {
 
   // Verified sender for the Resend domain. Falls back to Resend's onboarding
   // sender if a custom from-address has not been configured yet.
-  const from = process.env.DEMO_REQUEST_FROM ?? 'EasyOps <onboarding@resend.dev>'
+  const from = process.env.DEMO_REQUEST_FROM ?? 'EasyOps <admin@easyops.co.za>'
 
   const html = `
     <h2>New demo request</h2>
