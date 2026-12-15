@@ -91,6 +91,11 @@ export default function PayrollExport() {
     }
     try {
       const res = await generate.mutateAsync({ periodStart, periodEnd, format })
+      if (!res) {
+        setResult(null)
+        toast.info('No payroll data returned for this period.')
+        return
+      }
       setResult(res)
       toast.success(
         res.summary.employee_count > 0

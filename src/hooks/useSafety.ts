@@ -116,8 +116,8 @@ export function useSafetyTemplates(activeOnly = false) {
     queryKey: safetyKeys.templates(),
     queryFn: async () => {
       const qs = activeOnly ? '?active=1' : ''
-      const res = await apiFetch<{ templates: SafetyTemplate[] }>(`safety/templates${qs}`)
-      return res.templates ?? []
+      const res = await apiFetch<{ templates?: SafetyTemplate[] }>(`safety/templates${qs}`)
+      return res?.templates ?? []
     },
     enabled: !!user,
     staleTime: 1000 * 60,
@@ -181,8 +181,8 @@ export function useSafetyResponses(templateId?: string) {
     queryKey: safetyKeys.responses(templateId),
     queryFn: async () => {
       const qs = templateId ? `?template_id=${templateId}` : ''
-      const res = await apiFetch<{ responses: SafetyResponseListItem[] }>(`safety/responses${qs}`)
-      return res.responses ?? []
+      const res = await apiFetch<{ responses?: SafetyResponseListItem[] }>(`safety/responses${qs}`)
+      return res?.responses ?? []
     },
     enabled: !!user,
     staleTime: 1000 * 30,
@@ -217,8 +217,8 @@ export function useIncidents(status?: IncidentStatus | 'all') {
     queryKey: safetyKeys.incidents(effective),
     queryFn: async () => {
       const qs = effective ? `?status=${effective}` : ''
-      const res = await apiFetch<{ incidents: IncidentListItem[] }>(`safety/incidents${qs}`)
-      return res.incidents ?? []
+      const res = await apiFetch<{ incidents?: IncidentListItem[] }>(`safety/incidents${qs}`)
+      return res?.incidents ?? []
     },
     enabled: !!user,
     staleTime: 1000 * 30,
@@ -232,8 +232,8 @@ export function useIncident(id: string | null) {
   return useQuery({
     queryKey: safetyKeys.incident(id ?? ''),
     queryFn: async () => {
-      const res = await apiFetch<{ incident: IncidentReport }>(`safety/incidents/${id}`)
-      return res.incident
+      const res = await apiFetch<{ incident?: IncidentReport | null }>(`safety/incidents/${id}`)
+      return res?.incident ?? null
     },
     enabled: !!id,
     staleTime: 1000 * 15,

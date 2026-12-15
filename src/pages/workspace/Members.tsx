@@ -5,7 +5,7 @@ import { useOrgApi } from '../../hooks/useOrgApi'
 import { useAuthRole } from '../../contexts/AuthContext'
 import { Input } from '../../components/ui/input'
 import { toast } from 'sonner'
-import { Loader2, Users, Mail, UserPlus, Shield, Trash2 } from 'lucide-react'
+import { Loader2, UserPlus, Shield, Trash2 } from 'lucide-react'
 import '../../styles/settings.css'
 import { Label } from '@/components/ui/label'
 import {
@@ -44,15 +44,15 @@ export default function WorkspaceMembers() {
   const { data: members = [], isLoading } = useQuery<Member[]>({
     queryKey: ['workspace-members'],
     queryFn: async () => {
-      const { members } = await apiFetch<{
-        members: Array<{
+      const res = await apiFetch<{
+        members?: Array<{
           id: string
           role: Member['role']
           status: string
           users: { email: string; full_name: string; mobile_number?: string } | null
         }>
       }>('org-members')
-      return members.map((m) => ({
+      return (res?.members ?? []).map((m) => ({
         id: m.id,
         email: m.users?.email ?? '',
         full_name: m.users?.full_name ?? '',

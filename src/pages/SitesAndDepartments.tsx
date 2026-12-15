@@ -22,7 +22,7 @@ import {
   SelectValue,
 } from '../components/ui/select'
 import { toast } from 'sonner'
-import { Building2, MapPin, Plus, Pencil, Trash2, Loader2, Search } from 'lucide-react'
+import { Building2, MapPin, Pencil, Trash2, Loader2, Search } from 'lucide-react'
 import CampusZones from '../components/schools/CampusZones'
 import '../styles/sitesanddepartments.css'
 
@@ -97,31 +97,36 @@ export default function SitesAndDepartments() {
   const [shiftForm, setShiftForm] = useState<Partial<ShiftRow>>({})
 
   // Fetch Data
-  const { data: sites = [], isLoading: sitesLoading } = useQuery<SiteRow[]>({
+  const { data: sitesData, isLoading: sitesLoading } = useQuery({
     queryKey: ['org_sites'],
-    queryFn: () => apiFetch('org-sites'),
+    queryFn: async () => (await apiFetch<SiteRow[]>('org-sites')) ?? [],
   })
 
-  const { data: depts = [], isLoading: deptsLoading } = useQuery<DeptRow[]>({
+  const { data: deptsData, isLoading: deptsLoading } = useQuery({
     queryKey: ['org_departments'],
-    queryFn: () => apiFetch('org-departments'),
+    queryFn: async () => (await apiFetch<DeptRow[]>('org-departments')) ?? [],
   })
 
-  const { data: roles = [], isLoading: rolesLoading } = useQuery<RoleRow[]>({
+  const { data: rolesData, isLoading: rolesLoading } = useQuery({
     queryKey: ['org_roles'],
     queryFn: async () => {
-      const res = await apiFetch<{ roles: RoleRow[] }>('org-roles')
-      return res.roles ?? []
+      const res = await apiFetch<{ roles?: RoleRow[] }>('org-roles')
+      return res?.roles ?? []
     },
   })
 
-  const { data: shifts = [], isLoading: shiftsLoading } = useQuery<ShiftRow[]>({
+  const { data: shiftsData, isLoading: shiftsLoading } = useQuery({
     queryKey: ['org_shifts'],
     queryFn: async () => {
-      const res = await apiFetch<{ shifts: ShiftRow[] }>('org-shifts')
-      return res.shifts ?? []
+      const res = await apiFetch<{ shifts?: ShiftRow[] }>('org-shifts')
+      return res?.shifts ?? []
     },
   })
+
+  const sites = sitesData ?? []
+  const depts = deptsData ?? []
+  const roles = rolesData ?? []
+  const shifts = shiftsData ?? []
 
   // Mutations
   const saveSite = useMutation({
@@ -617,7 +622,10 @@ export default function SitesAndDepartments() {
                   step="any"
                   value={siteForm.latitude ?? ''}
                   onChange={(e) =>
-                    setSiteForm({ ...siteForm, latitude: parseFloat(e.target.value) })
+                    setSiteForm({
+                      ...siteForm,
+                      latitude: e.target.value === '' ? null : parseFloat(e.target.value),
+                    })
                   }
                 />
               </div>
@@ -631,7 +639,7 @@ export default function SitesAndDepartments() {
                   onChange={(e) =>
                     setSiteForm({
                       ...siteForm,
-                      longitude: parseFloat(e.target.value),
+                      longitude: e.target.value === '' ? null : parseFloat(e.target.value),
                     })
                   }
                 />
@@ -691,7 +699,7 @@ export default function SitesAndDepartments() {
               <Label className="sad-modal-label">Associated Site</Label>
               <Select
                 value={deptForm.site_id || ''}
-                onValueChange={(v) => setDeptForm({ ...deptForm, site_id: v })}
+                onValueChange={(v) => setDeptForm({ ...deptForm, site_id: v ?? '' })}
               >
                 <SelectTrigger className="sad-modal-select-trigger">
                   <SelectValue className="sad-modal-select-value" placeholder="Select a site" />
@@ -746,7 +754,7 @@ export default function SitesAndDepartments() {
               <Select
                 value={roleForm.base_role ?? NO_BASE}
                 onValueChange={(v) =>
-                  setRoleForm({ ...roleForm, base_role: v === NO_BASE ? null : v })
+                  setRoleForm({ ...roleForm, base_role: !v || v === NO_BASE ? null : v })
                 }
               >
                 <SelectTrigger className="sad-modal-select-trigger">
@@ -820,17 +828,15 @@ export default function SitesAndDepartments() {
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="sad-modal__row">
-                <Label className="sad-modal-label">Grace Period (minutes)</Label>
+                <Label className="sad-modal-label">Grace Period (mins)</Label>
                 <Input
                   className="sad-modal-input"
                   type="number"
-                  min={0}
                   value={shiftForm.grace_period_minutes ?? 0}
                   onChange={(e) =>
                     setShiftForm({
                       ...shiftForm,
-                      grace_period_minutes:
-                        e.target.value === '' ? 0 : parseInt(e.target.value, 10),
+                      grace_period_minutes: Number(e.target.value) || 0,
                     })
                   }
                 />
@@ -840,8 +846,7 @@ export default function SitesAndDepartments() {
                 <Input
                   className="sad-modal-input"
                   type="number"
-                  min={0}
-                  step="0.5"
+                  step="any"
                   value={shiftForm.weekly_hours ?? ''}
                   onChange={(e) =>
                     setShiftForm({
@@ -849,7 +854,6 @@ export default function SitesAndDepartments() {
                       weekly_hours: e.target.value === '' ? null : parseFloat(e.target.value),
                     })
                   }
-                  placeholder="e.g. 45"
                 />
               </div>
             </div>
@@ -869,39 +873,26 @@ export default function SitesAndDepartments() {
         </DialogContent>
       </Dialog>
 
-      {/* ── Delete Confirmation ───────────────────────────────────────────── */}
-      <Dialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
+      {/* ── Delete Confirmation Modal ──────────────────────────────── */}
+      <Dialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <DialogContent className="sad-modal-content">
           <DialogHeader className="sad-modal-header">
-            <DialogTitle className="sad-modal-title text-red-600">
-              Delete {deleteTarget?.kind}
-            </DialogTitle>
-            <DialogDescription className="sad-modal-description">
-              Are you sure you want to delete <strong>{deleteTarget?.name}</strong>? This action
-              cannot be undone
-              {deleteTarget?.kind === 'site'
-                ? ' and will also remove linked departments and attendance records.'
-                : '.'}
+            <DialogTitle className="sad-modal-title">Confirm Delete</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete <strong>{deleteTarget?.name}</strong>?
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="sad-modal-footer">
-            <Button variant="outline" onClick={() => setDeleteTarget(null)}>
+            <button className="sad-modal-cancel-btn" onClick={() => setDeleteTarget(null)}>
               Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() =>
-                deleteTarget &&
-                deleteEntity.mutate({ kind: deleteTarget.kind, id: deleteTarget.id })
-              }
+            </button>
+            <button
+              className="sad-modal-save-btn"
+              onClick={() => deleteTarget && deleteEntity.mutate(deleteTarget)}
               disabled={deleteEntity.isPending}
             >
-              {deleteEntity.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                'Confirm Delete'
-              )}
-            </Button>
+              {deleteEntity.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Delete'}
+            </button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

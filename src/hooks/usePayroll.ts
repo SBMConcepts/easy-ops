@@ -91,8 +91,10 @@ export function usePayrollRuns(limit = 50) {
   return useQuery({
     queryKey: payrollKeys.runs(limit),
     queryFn: async () => {
-      const res = await apiFetch<{ runs: PayrollExportRun[] }>(`payroll-export/runs?limit=${limit}`)
-      return res.runs ?? []
+      const res = await apiFetch<{ runs?: PayrollExportRun[] }>(
+        `payroll-export/runs?limit=${limit}`
+      )
+      return res?.runs ?? []
     },
     enabled: !!user,
     staleTime: 1000 * 60,

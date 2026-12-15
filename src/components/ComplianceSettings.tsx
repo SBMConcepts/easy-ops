@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect } from 'react'
 import { z } from 'zod'
 import { useForm } from 'react-hook-form'
@@ -12,20 +11,36 @@ import { Button } from '../components/ui/button'
 import { toast } from 'sonner'
 import { Loader2, Save, ShieldAlert } from 'lucide-react'
 
+const numberField = (label: string, min: number, max: number, minMsg: string, maxMsg: string) =>
+  z
+    .number({ error: `${label} must be a valid number` })
+    .refine((val) => !Number.isNaN(val), { message: `${label} must be a valid number` })
+    .min(min, minMsg)
+    .max(max, maxMsg)
+
 // Define the validation rules mirroring backend restrictions (e.g., South African BCEA benchmarks)
 const complianceSchema = z.object({
-  max_ordinary_hours_per_week: z
-    .number()
-    .min(1, 'Must be at least 1 hour')
-    .max(60, 'Exceeds maximum logical regular work week parameters'),
-  max_overtime_hours_per_week: z
-    .number()
-    .min(0, 'Overtime cannot be negative')
-    .max(30, 'Exceeds standard safe legal limits'),
-  lookback_weeks: z
-    .number()
-    .min(1, 'Lookback window must be at least 1 week')
-    .max(52, 'Lookback history cannot exceed a full calendar year'),
+  max_ordinary_hours_per_week: numberField(
+    'Ordinary hours',
+    1,
+    60,
+    'Must be at least 1 hour',
+    'Exceeds maximum logical regular work week parameters'
+  ),
+  max_overtime_hours_per_week: numberField(
+    'Overtime hours',
+    0,
+    30,
+    'Overtime cannot be negative',
+    'Exceeds standard safe legal limits'
+  ),
+  lookback_weeks: numberField(
+    'Lookback weeks',
+    1,
+    52,
+    'Lookback window must be at least 1 week',
+    'Lookback history cannot exceed a full calendar year'
+  ),
 })
 
 type ComplianceFormValues = z.infer<typeof complianceSchema>
@@ -57,10 +72,10 @@ export const ComplianceSettings = () => {
     defaultValues: DEFAULT_COMPLIANCE,
   })
 
-  // Role Gate Check: Ensure only managers or higher can view or modify compliance thresholds
-  const canManageCompliance = hasMinRole('admin') || hasMinRole('owner')
+  // Role Gate Check: Ensure only admins or owners can view or modify compliance thresholds
+  const canManageCompliance = hasMinRole('admin')
 
-  const { data: config, isLoading: isLoadingSettings } = useQuery({
+  const { data: config, isLoading: isLoadingSettings } = useQuery<ComplianceFormValues | null>({
     queryKey: complianceKeys.config,
     queryFn: () => apiFetch<ComplianceFormValues>('compliance/config'),
     enabled: canManageCompliance,
@@ -79,18 +94,25 @@ export const ComplianceSettings = () => {
     }
   }, [config, reset])
 
-  const saveConfig = useMutation({
+  const saveConfig = useMutation<ComplianceFormValues | null, Error, ComplianceFormValues>({
     mutationFn: (values: ComplianceFormValues) =>
       apiFetch<ComplianceFormValues>('compliance/config', {
         method: 'PUT',
         body: JSON.stringify(values),
       }),
-    onSuccess: (saved) => {
+    onSuccess: (saved, submittedValues) => {
       queryClient.invalidateQueries({ queryKey: complianceKeys.config })
       toast.success('Labour compliance configurations updated successfully.')
-      reset(saved) // reset form state dirty flags
+      const nextValues = saved ?? submittedValues
+      reset({
+        max_ordinary_hours_per_week:
+          nextValues.max_ordinary_hours_per_week ?? DEFAULT_COMPLIANCE.max_ordinary_hours_per_week,
+        max_overtime_hours_per_week:
+          nextValues.max_overtime_hours_per_week ?? DEFAULT_COMPLIANCE.max_overtime_hours_per_week,
+        lookback_weeks: nextValues.lookback_weeks ?? DEFAULT_COMPLIANCE.lookback_weeks,
+      })
     },
-    onError: (err: any) => {
+    onError: (err) => {
       toast.error(err.message || 'An error occurred while updating configuration attributes.')
     },
   })

@@ -27,6 +27,17 @@ export interface AttendanceReport {
   stats: AttendanceStats
 }
 
+const EMPTY_ATTENDANCE_STATS: AttendanceStats = {
+  total_employees: 0,
+  present: 0,
+  absent: 0,
+  leave: 0,
+  sick_leave: 0,
+  total_hours: 0,
+  total_overtime: 0,
+  total: 0,
+}
+
 export const attendanceKeys = {
   all: ['attendance'] as const,
   lists: (dateFrom?: string, dateTo?: string) =>
@@ -93,7 +104,7 @@ export function useAttendanceRecords(dateFrom?: string, dateTo?: string) {
       const res = await apiFetch<AttendanceReport>(
         `org-attendance?${attendanceQueryString(dateFrom, dateTo)}`
       )
-      return res.attendance ?? []
+      return res?.attendance ?? []
     },
     enabled: Boolean(user?.auth0_user_id),
   })
@@ -105,8 +116,17 @@ export function useAttendanceReport(dateFrom?: string, dateTo?: string) {
 
   return useQuery<AttendanceReport>({
     queryKey: attendanceKeys.report(dateFrom, dateTo),
-    queryFn: () =>
-      apiFetch<AttendanceReport>(`org-attendance?${attendanceQueryString(dateFrom, dateTo)}`),
+    queryFn: async () => {
+      const res = await apiFetch<AttendanceReport>(
+        `org-attendance?${attendanceQueryString(dateFrom, dateTo)}`
+      )
+      return (
+        res ?? {
+          attendance: [],
+          stats: EMPTY_ATTENDANCE_STATS,
+        }
+      )
+    },
     enabled: Boolean(user?.auth0_user_id),
   })
 }
@@ -162,7 +182,10 @@ export function useDepartments() {
 
   return useQuery<DepartmentRow[]>({
     queryKey: departmentsKeys.all,
-    queryFn: () => apiFetch('org-departments'),
+    queryFn: async () => {
+      const rows = await apiFetch<DepartmentRow[]>('org-departments')
+      return rows ?? []
+    },
     enabled: Boolean(user?.auth0_user_id),
     staleTime: 1000 * 60 * 10,
   })
@@ -176,7 +199,7 @@ export function useRoles() {
     queryKey: rolesKeys.all,
     queryFn: async () => {
       const res = await apiFetch<{ roles: JobRoleRow[] }>('org-roles')
-      return res.roles ?? []
+      return res?.roles ?? []
     },
     enabled: Boolean(user?.auth0_user_id),
     staleTime: 1000 * 60 * 10,
@@ -205,7 +228,7 @@ export function useShifts() {
     queryKey: shiftsKeys.all,
     queryFn: async () => {
       const res = await apiFetch<{ shifts: ShiftRow[] }>('org-shifts')
-      return res.shifts ?? []
+      return res?.shifts ?? []
     },
     enabled: Boolean(user?.auth0_user_id),
     staleTime: 1000 * 60 * 10,
@@ -232,7 +255,7 @@ export function useLeaveBalances(auth0_user_id: string | null | undefined) {
       const res = await apiFetch<{ balances: LeaveBalanceRow[] }>(
         `org-leave?user_id=${encodeURIComponent(auth0_user_id!)}`
       )
-      return res.balances ?? []
+      return res?.balances ?? []
     },
     enabled: Boolean(auth0_user_id),
     staleTime: 1000 * 60 * 5,

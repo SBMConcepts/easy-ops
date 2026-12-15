@@ -29,10 +29,10 @@ export function useAccessRequestApi() {
   const { apiFetch } = useOrgApi()
 
   const listRequests = useCallback(async (): Promise<AccessRequestRow[]> => {
-    const { requests } = await apiFetch<{ requests: AccessRequestRow[] }>('access-requests', {
+    const data = await apiFetch<{ requests?: AccessRequestRow[] }>('access-requests', {
       method: 'GET',
     })
-    return requests
+    return data?.requests ?? []
   }, [apiFetch])
 
   const approveAndInvite = useCallback(

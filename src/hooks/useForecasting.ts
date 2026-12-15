@@ -51,10 +51,10 @@ export function useForecasts(params?: ForecastQuery) {
       if (params?.to) search.set('to', params.to)
       if (params?.limit) search.set('limit', String(params.limit))
       const qs = search.toString()
-      const res = await apiFetch<{ forecasts: ForecastRow[] }>(
+      const res = await apiFetch<{ forecasts?: ForecastRow[] }>(
         `labour-forecasts${qs ? `?${qs}` : ''}`
       )
-      return res.forecasts ?? []
+      return res?.forecasts ?? []
     },
     enabled: !!user,
     staleTime: 1000 * 60 * 2,
@@ -74,8 +74,8 @@ export function useAlerts(params?: AlertQuery) {
       if (params?.siteId) search.set('site_id', params.siteId)
       if (params?.status && params.status !== 'all') search.set('status', params.status)
       const qs = search.toString()
-      const res = await apiFetch<{ alerts: AlertRow[] }>(`labour-alerts${qs ? `?${qs}` : ''}`)
-      return res.alerts ?? []
+      const res = await apiFetch<{ alerts?: AlertRow[] }>(`labour-alerts${qs ? `?${qs}` : ''}`)
+      return res?.alerts ?? []
     },
     enabled: !!user,
     staleTime: 1000 * 60,

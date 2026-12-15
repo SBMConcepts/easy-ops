@@ -53,32 +53,6 @@ const LEAVE_TYPES = [
 // Sentinel for the "unassigned" option (Radix Select cannot use an empty value).
 const NONE = 'none'
 
-interface MemberUserRef {
-  id: string
-  auth0_org_id: string
-  auth0_user_id: string
-  full_name: string
-  first_name: string
-  last_name: string
-  email: string
-  department_id: string
-  department_name: string
-  manager_id: string
-  manager_name: string
-  employment_type: string
-  employee_code: string
-  site_id: string
-  site_name: string
-  job_role_id: string
-  job_role_name: string
-  shift_id: string
-  shift_name: string
-  hourly_rate: number
-  tax_number: string
-  role: OrgRole
-  status: string
-}
-
 interface MemberRow {
   id: string
   auth0_org_id: string
@@ -147,13 +121,18 @@ export default function EmployeeManagement() {
     family_responsibility: '0',
   })
 
-  const { data: sites = [] } = useSites()
-  const { data: departments = [] } = useDepartments()
-  const { data: roles = [] } = useRoles()
-  const { data: shifts = [] } = useShifts()
+  const { data: sites } = useSites()
+  const { data: departments } = useDepartments()
+  const { data: roles } = useRoles()
+  const { data: shifts } = useShifts()
   const { data: leaveBalances } = useLeaveBalances(
     canManageLeave ? assignTarget?.auth0_user_id : undefined
   )
+
+  const siteList = sites ?? []
+  const departmentList = departments ?? []
+  const roleList = roles ?? []
+  const shiftList = shifts ?? []
 
   // Sync the fetched leave balances into the editable form when they load.
   useEffect(() => {
@@ -166,18 +145,19 @@ export default function EmployeeManagement() {
   }, [leaveBalances])
 
   const {
-    data: members = [],
-
+    data: membersData,
     isLoading,
     isError,
     error,
-  } = useQuery<MemberRow[]>({
+  } = useQuery({
     queryKey: ['org-members'],
     queryFn: async () => {
-      const { members } = await apiFetch<{ members: MemberRow[] }>('org-members')
-      return members
+      const res = await apiFetch<{ members?: MemberRow[] }>('org-members')
+      return res?.members ?? []
     },
   })
+
+  const members = membersData ?? []
 
   const changeRole = useMutation({
     mutationFn: async ({ auth0_user_id, role }: { auth0_user_id: string; role: AccessRole }) =>
@@ -198,7 +178,7 @@ export default function EmployeeManagement() {
     mutationFn: async (id: string) => apiFetch(`org-members/${id}`, { method: 'DELETE' }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['org-members'] })
-      setRemoveTarget((prev) => (prev ? { ...prev, status: 'removed' } : prev))
+      setRemoveTarget(undefined)
       toast.success('Member removed')
     },
     onError: (err: unknown) => {
@@ -289,7 +269,6 @@ export default function EmployeeManagement() {
   const submitAssign = async () => {
     const user_id = assignTarget?.auth0_user_id
     if (!user_id) return
-    const toNull = (v: string) => (v === '' || v === NONE ? null : v)
     try {
       await assignMember.mutateAsync({
         id: assignForm.id,
@@ -326,7 +305,7 @@ export default function EmployeeManagement() {
         const sub = assignTarget?.auth0_user_id
         if (sub) queryClient.invalidateQueries({ queryKey: leaveKeys.member(sub) })
       }
-      setAssignTarget(assignTarget)
+      setAssignTarget(undefined)
       toast.success('Member updated')
     } catch {
       // Errors surfaced via the individual mutation onError handlers.
@@ -474,7 +453,7 @@ export default function EmployeeManagement() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NONE}>Unassigned</SelectItem>
-                  {departments.map((d) => (
+                  {departmentList.map((d) => (
                     <SelectItem key={d.id} value={d.id}>
                       {d.department_name}
                     </SelectItem>
@@ -495,7 +474,7 @@ export default function EmployeeManagement() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NONE}>Unassigned</SelectItem>
-                  {sites.map((s) => (
+                  {siteList.map((s) => (
                     <SelectItem key={s.id} value={s.site_name}>
                       {s.site_name}
                     </SelectItem>
@@ -521,7 +500,7 @@ export default function EmployeeManagement() {
                   <SelectItem className="employee-management-select-item" value={NONE}>
                     Unassigned
                   </SelectItem>
-                  {roles.map((r) => (
+                  {roleList.map((r) => (
                     <SelectItem
                       key={r.id}
                       className="employee-management-select-item"
@@ -600,7 +579,7 @@ export default function EmployeeManagement() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NONE}>Unassigned</SelectItem>
-                  {shifts.map((s) => (
+                  {shiftList.map((s) => (
                     <SelectItem key={s.id} value={s.shift_name}>
                       {s.shift_name}
                     </SelectItem>
@@ -630,7 +609,7 @@ export default function EmployeeManagement() {
           <DialogFooter>
             <button
               className="employee-management-button"
-              onClick={() => setAssignTarget(assignTarget)}
+              onClick={() => setAssignTarget(undefined)}
             >
               Cancel
             </button>
@@ -662,7 +641,7 @@ export default function EmployeeManagement() {
           <DialogFooter>
             <button
               className="employee-management-button"
-              onClick={() => setRemoveTarget(removeTarget)}
+              onClick={() => setRemoveTarget(undefined)}
             >
               Cancel
             </button>

@@ -110,32 +110,35 @@ const Forecasting = () => {
   const [rosterEnd, setRosterEnd] = useState('')
   const canManageRoster = enabled && user?.permissions.includes('write:org_roster_shifts')
 
-  const { data: sites = [] } = useQuery<SiteRow[]>({
+  const { data: sitesData } = useQuery({
     queryKey: ['org_sites'],
-    queryFn: () => apiFetch('org-sites'),
+    queryFn: async () => (await apiFetch<SiteRow[]>('org-sites')) ?? [],
   })
+  const sites = sitesData ?? []
 
-  const { data: forecasts = [] } = useQuery<ForecastRow[]>({
+  const { data: forecastsData } = useQuery({
     queryKey: ['labour_forecasts', organization?.auth0_org_id, siteId ?? 'all'],
     queryFn: async () => {
       const query = siteId ? `?site_id=${encodeURIComponent(siteId)}` : ''
-      const result = await apiFetch<{ forecasts: ForecastRow[] }>(`labour-forecasts${query}`)
-      return result.forecasts ?? []
+      const result = await apiFetch<{ forecasts?: ForecastRow[] }>(`labour-forecasts${query}`)
+      return result?.forecasts ?? []
     },
     enabled: enabled && !!organization?.auth0_org_id,
   })
+  const forecasts = forecastsData ?? []
 
-  const { data: alerts = [] } = useQuery<AlertRow[]>({
+  const { data: alertsData } = useQuery({
     queryKey: ['alerts', organization?.auth0_org_id, siteId ?? 'all'],
     queryFn: async () => {
       const query = siteId ? `?site_id=${encodeURIComponent(siteId)}` : ''
-      const result = await apiFetch<{ alerts: AlertRow[] }>(`labour-alerts${query}`)
-      return result.alerts ?? []
+      const result = await apiFetch<{ alerts?: AlertRow[] }>(`labour-alerts${query}`)
+      return result?.alerts ?? []
     },
     enabled: enabled && !!organization?.auth0_org_id,
   })
+  const alerts = alertsData ?? []
 
-  const { data: accuracy } = useQuery<ForecastAccuracy>({
+  const { data: accuracy } = useQuery<ForecastAccuracy | null>({
     queryKey: ['forecast-accuracy', organization?.auth0_org_id, siteId ?? 'all'],
     queryFn: async () => {
       const params = new URLSearchParams({ window: '30' })
@@ -164,29 +167,31 @@ const Forecasting = () => {
     return { from: from.toISOString(), to: to.toISOString() }
   }, [])
 
-  const { data: rosterShifts = [] } = useQuery<RosterShiftRow[]>({
+  const { data: rosterShiftsData } = useQuery({
     queryKey: ['org_roster_shifts', organization?.auth0_org_id, siteId ?? 'all', rosterWindow],
     queryFn: async () => {
       const params = new URLSearchParams(rosterWindow)
       if (siteId) params.set('site_id', siteId)
-      const result = await apiFetch<{ roster_shifts: RosterShiftRow[] }>(
+      const result = await apiFetch<{ roster_shifts?: RosterShiftRow[] }>(
         `org-roster-shifts?${params.toString()}`
       )
-      return result.roster_shifts ?? []
+      return result?.roster_shifts ?? []
     },
     enabled: enabled && !!organization?.auth0_org_id,
   })
+  const rosterShifts = rosterShiftsData ?? []
 
-  const { data: rosterMembers = [] } = useQuery<RosterMember[]>({
+  const { data: rosterMembersData } = useQuery({
     queryKey: ['org-members', 'roster'],
     queryFn: async () => {
-      const result = await apiFetch<{ members: RosterMember[] }>('org-members')
-      return (result.members ?? []).filter((member) => member.status === 'active')
+      const result = await apiFetch<{ members?: RosterMember[] }>('org-members')
+      return (result?.members ?? []).filter((member) => member.status === 'active')
     },
     enabled: !!canManageRoster,
   })
+  const rosterMembers = rosterMembersData ?? []
 
-  const regenerate = useMutation<GenerateForecastResult>({
+  const regenerate = useMutation<GenerateForecastResult | null>({
     mutationFn: () =>
       apiFetch<GenerateForecastResult>('labour-forecasts/generate', {
         method: 'POST',
@@ -196,6 +201,7 @@ const Forecasting = () => {
         }),
       }),
     onSuccess: (data) => {
+      if (!data) return
       const suppressed = data.suppressed_duplicates
       toast.success(
         `Forecast generated · ${data.alerts.length} new alert(s)` +
@@ -218,7 +224,7 @@ const Forecasting = () => {
     onError: (e) => toast.error(e instanceof Error ? e.message : 'Forecast failed'),
   })
 
-  const updateAlert = useMutation<{ alert: AlertRow }, Error, UpdateAlertInput>({
+  const updateAlert = useMutation<{ alert: AlertRow } | null, Error, UpdateAlertInput>({
     mutationFn: ({ id, status }) =>
       apiFetch<{ alert: AlertRow }>(`labour-alerts/${id}`, {
         method: 'PATCH',
@@ -272,7 +278,7 @@ const Forecasting = () => {
   })
 
   const chartData = useMemo(() => {
-    return (forecasts ?? []).map((f) => {
+    return forecasts.map((f) => {
       const summary = (f.input_summary ?? {}) as { p10?: number; p90?: number }
       const hours = Number(f.predicted_hours ?? 0)
       const p10 = Number(summary.p10 ?? hours)
@@ -289,15 +295,16 @@ const Forecasting = () => {
   }, [forecasts])
 
   const modelLabel = useMemo(() => {
-    const m = forecasts?.[0]?.model
+    const m = forecasts[0]?.model
     if (!m) return null
     return m.startsWith('ai-refined') ? 'AI-refined' : 'Statistical baseline'
   }, [forecasts])
 
   const alertCounts = useMemo(() => {
     const c = { critical: 0, high: 0, medium: 0, low: 0 }
-    for (const a of alerts ?? [])
+    for (const a of alerts) {
       c[a.severity as keyof typeof c] = (c[a.severity as keyof typeof c] ?? 0) + 1
+    }
     return c
   }, [alerts])
 
@@ -305,6 +312,7 @@ const Forecasting = () => {
     () => rosterMembers.find((member) => member.auth0_user_id === rosterMemberId)?.full_name,
     [rosterMembers, rosterMemberId]
   )
+
   return (
     <div className="forecasting">
       <div className="forecasting__header ">
@@ -330,7 +338,7 @@ const Forecasting = () => {
               <SelectItem className="forecasting__site-option" value="All Sites">
                 All Sites
               </SelectItem>
-              {(sites ?? []).map((s) => (
+              {sites.map((s) => (
                 <SelectItem className="forecasting__site-option" key={s.id} value={s.id}>
                   {s.name}
                 </SelectItem>
@@ -390,7 +398,7 @@ const Forecasting = () => {
             Demand forecast
           </TabsTrigger>
           <TabsTrigger className="forecasting__tab-trigger" value="alerts">
-            Alerts ({alerts?.length ?? 0})
+            Alerts ({alerts.length})
           </TabsTrigger>
           <TabsTrigger className="forecasting__tab-trigger" value="roster">
             Roster ({rosterShifts.length})
@@ -472,7 +480,6 @@ const Forecasting = () => {
                       }}
                     />
                     <Legend />
-                    {/* p10–p90 confidence band, drawn as a transparent base + visible band */}
                     <Area
                       className="forecasting__chart-area forecasting__chart-area--lower-bound"
                       type="monotone"
@@ -517,7 +524,7 @@ const Forecasting = () => {
           </Card>
 
           <div className="forecasting__insights grid gap-4 md:grid-cols-2">
-            {forecasts && forecasts.length > 0 && forecasts[0].reasoning && (
+            {forecasts.length > 0 && forecasts[0].reasoning && (
               <Card className="forecasting__reasoning-card">
                 <CardHeader className="forecasting__reasoning-header">
                   <CardTitle className="forecasting__reasoning-title text-base">
@@ -585,14 +592,14 @@ const Forecasting = () => {
         </TabsContent>
 
         <TabsContent value="alerts" className="forecasting__tab-content mt-4 space-y-3">
-          {(alerts ?? []).length === 0 && (
+          {alerts.length === 0 && (
             <Card className="forecasting__empty-alerts-card">
               <CardContent className="forecasting__empty-alerts py-12 text-center text-sm text-muted-foreground">
                 No open alerts. Generate a forecast to detect risks.
               </CardContent>
             </Card>
           )}
-          {(alerts ?? []).map((a) => {
+          {alerts.map((a) => {
             const Icon = typeIcon[a.alert_type] ?? AlertTriangle
             return (
               <Card
@@ -700,7 +707,7 @@ const Forecasting = () => {
                   Schedule roster assignment
                 </CardTitle>
               </CardHeader>
-              <CardContent className="forecasting__roster-form-content">
+              <CardContent className="forecasting__roster-form-content space-y-3">
                 <div className="forecasting__roster-fields grid gap-3 md:grid-cols-2 xl:grid-cols-4">
                   <Select
                     value={rosterMemberId}
@@ -763,72 +770,62 @@ const Forecasting = () => {
                     onChange={(event) => setRosterEnd(event.target.value)}
                   />
                 </div>
-                <div className="forecasting__roster-submit mt-3 flex justify-end">
+                <div className="flex justify-end">
                   <Button
-                    className="forecasting__roster-submit-button"
+                    type="button"
                     onClick={() => createRosterShift.mutate()}
                     disabled={createRosterShift.isPending}
                   >
-                    Schedule assignment
+                    {createRosterShift.isPending && (
+                      <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                    )}
+                    Schedule shift
                   </Button>
                 </div>
               </CardContent>
             </Card>
           )}
 
-          {rosterShifts.length === 0 ? (
-            <Card className="forecasting__empty-roster-card">
-              <CardContent className="forecasting__empty-roster py-12 text-center text-sm text-muted-foreground">
-                No roster assignments in the next 31 days.
-              </CardContent>
-            </Card>
-          ) : (
-            <Card className="forecasting__roster-card">
-              <CardHeader className="forecasting__roster-header">
-                <CardTitle className="forecasting__roster-title text-base">
-                  Upcoming assignments
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="forecasting__roster-list space-y-2">
-                {rosterShifts.map((shift) => (
+          <Card className="forecasting__roster-list-card">
+            <CardHeader>
+              <CardTitle className="text-base">Upcoming roster shifts</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {rosterShifts.length === 0 ? (
+                <p className="text-sm text-muted-foreground py-6 text-center">
+                  No scheduled roster shifts in this window.
+                </p>
+              ) : (
+                rosterShifts.map((shift) => (
                   <div
                     key={shift.id}
-                    className="forecasting__roster-shift flex flex-wrap items-center justify-between gap-3 border-b pb-2 last:border-0"
+                    className="flex items-center justify-between gap-4 border rounded-lg p-3 text-sm"
                   >
-                    <div className="forecasting__roster-shift-details">
-                      <div className="forecasting__roster-member font-medium">
+                    <div>
+                      <div className="font-medium">
                         {shift.member_name ?? shift.auth0_user_id}
-                      </div>
-                      <div className="forecasting__roster-schedule text-sm text-muted-foreground">
-                        {format(parseISO(shift.start_at), 'd MMM, HH:mm')} -{' '}
-                        {format(parseISO(shift.end_at), 'HH:mm')}
                         {shift.site_name ? ` · ${shift.site_name}` : ''}
                       </div>
+                      <div className="text-xs text-muted-foreground">
+                        {format(parseISO(shift.start_at), 'd MMM HH:mm')} –{' '}
+                        {format(parseISO(shift.end_at), 'd MMM HH:mm')} · {shift.status}
+                      </div>
                     </div>
-                    <div className="forecasting__roster-shift-actions flex items-center gap-2">
-                      <Badge
-                        className={`forecasting__roster-status forecasting__roster-status--${shift.status}`}
-                        variant={shift.status === 'scheduled' ? 'secondary' : 'outline'}
+                    {canManageRoster && shift.status === 'scheduled' && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => cancelRosterShift.mutate(shift.id)}
+                        disabled={cancelRosterShift.isPending}
                       >
-                        {shift.status}
-                      </Badge>
-                      {canManageRoster && shift.status === 'scheduled' && (
-                        <Button
-                          className="forecasting__roster-cancel"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => cancelRosterShift.mutate(shift.id)}
-                          disabled={cancelRosterShift.isPending}
-                        >
-                          Cancel
-                        </Button>
-                      )}
-                    </div>
+                        Cancel
+                      </Button>
+                    )}
                   </div>
-                ))}
-              </CardContent>
-            </Card>
-          )}
+                ))
+              )}
+            </CardContent>
+          </Card>
         </TabsContent>
       </Tabs>
     </div>

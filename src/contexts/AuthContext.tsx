@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react'
 import { useOrgApi } from '../hooks/useOrgApi'
 import type { CurrentUserProfile } from '../hooks/useCurrentUser'
@@ -63,9 +64,14 @@ interface AuthContextType {
     auth0OrgId?: string
     invitation?: string
     connection?: 'google-oauth2' | 'sms'
+    returnTo?: string
   }) => Promise<void>
   logout: () => void
   refreshUser: () => Promise<void>
+}
+
+interface SessionStatusResponse {
+  authenticated?: boolean
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -160,39 +166,54 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     let cancelled = false
 
+    const setLoggedOutState = () => {
+      if (cancelled) return
+      setUser(null)
+      setOrganization(null)
+      setSession(null)
+      setStatus('anon')
+      setIsLoading(false)
+    }
+
     const boot = async () => {
       setIsLoading(true)
       try {
-        await apiFetch('/session')
-      } catch {
+        const sessionRes = await apiFetch<SessionStatusResponse>('/session', {
+          onUnauthorized: 'null',
+        })
+        if (cancelled) return
+
+        if (!sessionRes || sessionRes.authenticated === false) {
+          setLoggedOutState()
+          return
+        }
+      } catch (err) {
         if (!cancelled) {
-          setUser(null)
-          setOrganization(null)
-          setSession(null)
-          setStatus('anon')
-          setIsLoading(false)
+          console.error('Unexpected error checking session:', err)
+          setLoggedOutState()
         }
         return
       }
 
       try {
         const ok = await loadProfile()
-        if (!cancelled) {
-          if (ok) {
-            setStatus('authed')
-          } else {
-            setUser(null)
-            setOrganization(null)
-            setStatus('anon')
-          }
-          setIsLoading(false)
-        }
-      } catch (err) {
-        console.error('Failed to load profile context:', err)
-        if (!cancelled) {
+        if (cancelled) return
+        if (ok) {
+          setStatus('authed')
+        } else {
           setUser(null)
           setOrganization(null)
           setStatus('anon')
+        }
+      } catch (err) {
+        if (!cancelled) {
+          console.error('Failed to load profile context:', err)
+          setUser(null)
+          setOrganization(null)
+          setStatus('anon')
+        }
+      } finally {
+        if (!cancelled) {
           setIsLoading(false)
         }
       }
@@ -209,11 +230,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       auth0OrgId?: string
       invitation?: string
       connection?: 'google-oauth2' | 'sms'
+      returnTo?: string
     }) => {
       const params = new URLSearchParams()
       if (options?.auth0OrgId) params.set('organization', options.auth0OrgId)
       if (options?.invitation) params.set('invitation', options.invitation)
       if (options?.connection) params.set('connection', options.connection)
+      if (
+        options?.returnTo &&
+        options.returnTo.startsWith('/') &&
+        !options.returnTo.startsWith('//')
+      ) {
+        params.set('returnTo', options.returnTo)
+      }
       const qs = params.toString()
       window.location.href = `/api/login${qs ? `?${qs}` : ''}`
     },

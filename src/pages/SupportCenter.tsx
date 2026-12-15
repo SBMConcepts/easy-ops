@@ -180,7 +180,7 @@ export default function SupportCenter() {
       setCategory('general')
       setPriority('medium')
       setShowNewForm(false)
-      setSelectedId(res.ticket.id)
+      setSelectedId(res?.ticket.id ?? '')
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to open ticket.')
     }

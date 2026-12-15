@@ -81,8 +81,8 @@ export function useSupportTickets(status?: TicketStatus | 'all') {
     queryKey: supportKeys.tickets(effective),
     queryFn: async () => {
       const qs = effective ? `?status=${effective}` : ''
-      const res = await apiFetch<{ tickets: SupportTicketListItem[] }>(`support/tickets${qs}`)
-      return res.tickets ?? []
+      const res = await apiFetch<{ tickets?: SupportTicketListItem[] }>(`support/tickets${qs}`)
+      return res?.tickets ?? []
     },
     enabled: !!user,
     staleTime: 1000 * 30,
@@ -175,8 +175,8 @@ export function useCsmContact(enabled: boolean) {
   return useQuery({
     queryKey: supportKeys.csm(),
     queryFn: async () => {
-      const res = await apiFetch<{ csm: CsmContact | null }>('support/csm')
-      return res.csm
+      const res = await apiFetch<{ csm?: CsmContact | null }>('support/csm')
+      return res?.csm ?? null
     },
     enabled,
     staleTime: 1000 * 60 * 5,

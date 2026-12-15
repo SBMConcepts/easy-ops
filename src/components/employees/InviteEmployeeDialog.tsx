@@ -61,16 +61,19 @@ export const InviteEmployeeDialog = ({ onInvited }: Props) => {
 
   // Load the tenant's sites and departments so the invite carries real UUIDs
   // (the backend expects departmentId/siteId, not free-text names).
-  const { data: sites = [] } = useQuery({
+  const { data: sites } = useQuery({
     queryKey: ['sites'],
     queryFn: () => apiFetch<NamedRow[]>('org-sites'),
     enabled: open,
   })
-  const { data: departments = [] } = useQuery({
+  const { data: departments } = useQuery({
     queryKey: ['departments'],
     queryFn: () => apiFetch<NamedRow[]>('org-departments'),
     enabled: open,
   })
+
+  const siteList = sites ?? []
+  const departmentList = departments ?? []
 
   const resetForm = () => {
     setFullName('')
@@ -119,8 +122,8 @@ export const InviteEmployeeDialog = ({ onInvited }: Props) => {
           full_name: fullName.trim(),
           email: email.trim(),
           role,
-          department: departments.find((d) => d.id === departmentId)?.name ?? null,
-          site: sites.find((s) => s.id === siteId)?.name ?? null,
+          department: departmentList.find((d) => d.id === departmentId)?.name ?? null,
+          site: siteList.find((s) => s.id === siteId)?.name ?? null,
         })
       }
 
@@ -230,7 +233,7 @@ export const InviteEmployeeDialog = ({ onInvited }: Props) => {
                 className="w-full bg-zinc-900 border border-zinc-700 text-zinc-100 text-sm rounded-lg focus:ring-amber-500 focus:border-amber-500 block p-2.5 transition-colors"
               >
                 <option value="">Unassigned</option>
-                {departments.map((d) => (
+                {departmentList.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.name}
                   </option>
@@ -246,7 +249,7 @@ export const InviteEmployeeDialog = ({ onInvited }: Props) => {
               className="w-full bg-zinc-900 border border-zinc-700 text-zinc-100 text-sm rounded-lg focus:ring-amber-500 focus:border-amber-500 block p-2.5 transition-colors"
             >
               <option value="">Unassigned</option>
-              {sites.map((s) => (
+              {siteList.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
                 </option>

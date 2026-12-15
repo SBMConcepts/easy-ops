@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { Loader2, CreditCard, ExternalLink, CheckCircle2 } from 'lucide-react'
+import { Loader2, ExternalLink, CheckCircle2 } from 'lucide-react'
 import '../../styles/settings.css'
 
 /** Workspace settings page for viewing the current plan and opening the billing portal. */
@@ -32,13 +32,17 @@ export default function WorkspaceBilling() {
 
   const startCheckout = useMutation({
     mutationFn: async () => {
-      const res = (await apiFetch('billing/checkout', {
+      const res = await apiFetch<{ authorizationUrl: string }>('billing/checkout', {
         method: 'POST',
-      })) as { authorizationUrl: string }
-      return res.authorizationUrl
+      })
+      return res?.authorizationUrl ?? null
     },
     onSuccess: (url) => {
-      window.location.href = url
+      if (url) {
+        window.location.href = url
+      } else {
+        toast.error('Could not start secure payment setup')
+      }
     },
     onError: (err: any) => {
       toast.error(err.message || 'Could not start secure payment setup')
@@ -47,8 +51,12 @@ export default function WorkspaceBilling() {
 
   const managePayment = useMutation({
     mutationFn: () => apiFetch<{ url: string }>('billing/manage-payment', { method: 'POST' }),
-    onSuccess: ({ url }) => {
-      window.location.href = url
+    onSuccess: (data) => {
+      if (data?.url) {
+        window.location.href = data.url
+      } else {
+        toast.error('Could not open payment management')
+      }
     },
     onError: (err: any) => toast.error(err.message || 'Could not open payment management'),
   })
@@ -63,13 +71,15 @@ export default function WorkspaceBilling() {
     onError: (err: any) => toast.error(err.message || 'Payment confirmation is still pending'),
   })
 
+  const mutateVerify = verifyCheckout.mutate
+
   useEffect(() => {
     const reference = searchParams.get('reference')
     if (reference && verifiedReference.current !== reference) {
       verifiedReference.current = reference
-      verifyCheckout.mutate(reference)
+      mutateVerify(reference)
     }
-  }, [searchParams, verifyCheckout])
+  }, [searchParams, mutateVerify])
 
   // Format plan name gracefully
   const planName = organization?.plan
