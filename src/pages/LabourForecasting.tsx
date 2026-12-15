@@ -104,6 +104,7 @@ const Forecasting = () => {
   const [horizon, setHorizon] = useState(7)
   const [siteId, setSiteId] = useState<string | undefined>()
   const [rosterMemberId, setRosterMemberId] = useState('')
+
   const [rosterSiteId, setRosterSiteId] = useState('')
   const [rosterStart, setRosterStart] = useState('')
   const [rosterEnd, setRosterEnd] = useState('')
@@ -300,6 +301,10 @@ const Forecasting = () => {
     return c
   }, [alerts])
 
+  const selectedRosterMemberName = useMemo(
+    () => rosterMembers.find((member) => member.auth0_user_id === rosterMemberId)?.full_name,
+    [rosterMembers, rosterMemberId]
+  )
   return (
     <div className="forecasting">
       <div className="forecasting__header ">
@@ -466,7 +471,7 @@ const Forecasting = () => {
                         border: '1px solid hsl(var(--border))',
                       }}
                     />
-                    <Legend className="forecasting__chart-legend" />
+                    <Legend />
                     {/* p10–p90 confidence band, drawn as a transparent base + visible band */}
                     <Area
                       className="forecasting__chart-area forecasting__chart-area--lower-bound"
@@ -701,15 +706,15 @@ const Forecasting = () => {
                     value={rosterMemberId}
                     onValueChange={(value) => setRosterMemberId(value ?? '')}
                   >
-                    <SelectTrigger className="forecasting__roster-member-select  w-44">
-                      <SelectValue placeholder="Employee" />
+                    <SelectTrigger className="forecasting__roster-member-select w-44">
+                      <SelectValue placeholder="Employee">{selectedRosterMemberName}</SelectValue>
                     </SelectTrigger>
                     <SelectContent className="forecasting__roster-member-menu">
                       {rosterMembers.map((member) => (
                         <SelectItem
                           className="forecasting__roster-member-option"
-                          key={member.full_name}
-                          value={member.full_name}
+                          key={member.auth0_user_id}
+                          value={member.auth0_user_id}
                         >
                           {member.full_name}
                         </SelectItem>

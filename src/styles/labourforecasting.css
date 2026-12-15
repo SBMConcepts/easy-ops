@@ -239,7 +239,7 @@
 .forecasting__chart-axis--y {
 }
 
-.forecasting__chart-legend {
+.forecasting__chart .recharts-legend-wrapper {
 }
 
 .forecasting__chart-area {
