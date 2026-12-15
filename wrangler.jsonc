@@ -55,6 +55,7 @@
         "SUPABASE_URL": "postgresql://postgres:2hQunbia8sF8jSuO@db.mmpllukhcjwlwqgshudt.supabase.co:5432/postgres",
         "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_qBGqKzt6Bb6Up4hQRkw9DA_nAyfr2Vq",
         "PAYSTACK_CALLBACK_URL": "https://www.easyops.co.za/app/workspace/billing?checkout=complete",
+        "SUPABASE_SERVICE_ROLE_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1tcGxsdWtoY2p3bHdxZ3NodWR0Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4MjMwNzkwNiwiZXhwIjoyMDk3ODgzOTA2fQ.kJA2Awrvaa9UsYhSPwJdc8tqcDjwlhTJOuwF3GsBol8",
         "BILLING_TRIAL_DAYS": "14",
         "PAYSTACK_PLAN_STARTER": "PLN_7h1rk5t2hjnd4gz",
         "PAYSTACK_PLAN_GROWTH": "PLN_7k80qjacowu9ksv",
