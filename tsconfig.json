@@ -2,7 +2,12 @@
   "compilerOptions": {
     "target": "ES2022",
     "useDefineForClassFields": true,
-    "lib": ["ES2023", "DOM", "DOM.Iterable", "ESNext"],
+    "lib": [
+      "ES2023",
+      "DOM",
+      "DOM.Iterable",
+      "ESNext"
+    ],
     "module": "ESNext",
     "skipLibCheck": true,
     "moduleResolution": "bundler",
@@ -15,9 +20,15 @@
     "strict": true,
     "rootDir": ".",
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": [
+        "./src/*"
+      ]
     },
-    "types": ["vite/client", "node", "@supabase/supabase-js"]
+    "types": [
+      "vite/client",
+      "node",
+      "@supabase/supabase-js"
+    ]
   },
   "include": [
     "src",
@@ -26,7 +37,10 @@
     "vite.config.ts,",
     "server",
     "worker",
-    ".agents/skills/auth0-saas-builder/scripts/audit-security.ts"
   ],
-  "exclude": ["supabase", "node_modules", "dist"]
+  "exclude": [
+    "supabase",
+    "node_modules",
+    "dist"
+  ]
 }
