@@ -53,7 +53,18 @@
         "ENVIRONMENT": "production",
         "AUTH0_SCOPE": "openid profile email offline_access",
         "SUPABASE_URL": "https://mmpllukhcjwlwqgshudt.supabase.co",
-        "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_qBGqKzt6Bb6Up4hQRkw9DA_nAyfr2Vq"
+        "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_qBGqKzt6Bb6Up4hQRkw9DA_nAyfr2Vq",
+        "PAYSTACK_CALLBACK_URL": "https://www.easyops.co.za/app/workspace/billing?checkout=complete",
+        "BILLING_TRIAL_DAYS": "14",
+        "PAYSTACK_PLAN_GROWTH": "PLN_ks82jmc0mvl305b",
+        "PAYSTACK_PLAN_GROWTH_ANNUAL": "PLN_2v2ql9wnf9lutcf",
+        "PAYSTACK_PLAN_PRO": "PLN_t7ukf0q3m2tc562",
+        "PAYSTACK_PLAN_PRO_ANNUAL": "PLN_2v2ql9wnf9lutcf",
+        "PAYSTACK_PLAN_STARTER": "PLN_bkcx1qfsdowye01",
+        "PAYSTACK_PLAN_STARTER_ANNUAL": "PLN_t7ltq5nn7pzc376",
+        "PAYSTACK_PUBLIC_KEY": "pk_live_5201840a01403226b6ef65387a4ee32fdc9b3951",
+        "PAYSTACK_SETUP_AMOUNT_CENTS": "100",
+        "PAYSTACK_WEBHOOK_URL": "https://www.easyops.co.za/api/billing/webhooks/paystack"
       }
     }
   }
