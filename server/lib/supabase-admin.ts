@@ -7,18 +7,18 @@ import { createClient } from '@supabase/supabase-js'
 import type { Database } from '../types/supabase.js'
 
 function createSupabaseAdminClient() {
-  const SUPABASE_DATABASE_URL = process.env.SUPABASE_DATABASE_URL
-  const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY
+  const supabaseUrl = process.env.SUPABASE_DATABASE_URL
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
 
-  if (!SUPABASE_DATABASE_URL || !SUPABASE_ANON_KEY) {
+  if (!supabaseUrl || !serviceRoleKey) {
     const missing = [
-      ...(!SUPABASE_DATABASE_URL ? ['SUPABASE_DATABASE_URL'] : []),
-      ...(!SUPABASE_ANON_KEY ? ['SUPABASE_ANON_KEY '] : []),
+      ...(!supabaseUrl ? ['SUPABASE_DATABASE_URL'] : []),
+      ...(!serviceRoleKey ? ['SUPABASE_SERVICE_ROLE_KEY'] : []),
     ]
     throw new Error(`Missing Supabase environment variable(s): ${missing.join(', ')}.`)
   }
 
-  return createClient<Database>(SUPABASE_DATABASE_URL, SUPABASE_ANON_KEY, {
+  return createClient<Database>(supabaseUrl, serviceRoleKey, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
@@ -28,12 +28,20 @@ function createSupabaseAdminClient() {
 
 let _supabaseAdmin: ReturnType<typeof createSupabaseAdminClient> | undefined
 
+function getAdminClient() {
+  if (!_supabaseAdmin) {
+    _supabaseAdmin = createSupabaseAdminClient()
+  }
+  return _supabaseAdmin
+}
+
 // Lazily instantiated so a missing env var only throws when the admin client is
 // actually used, not at module import time. Import like:
 //   import { supabaseAdmin } from '../lib/supabase-admin.js'
 export const supabaseAdmin = new Proxy({} as ReturnType<typeof createSupabaseAdminClient>, {
   get(_, prop, receiver) {
-    if (!_supabaseAdmin) _supabaseAdmin = createSupabaseAdminClient()
-    return Reflect.get(_supabaseAdmin, prop, receiver)
+    const client = getAdminClient()
+    const value = Reflect.get(client, prop, receiver)
+    return typeof value === 'function' ? value.bind(client) : value
   },
 })
