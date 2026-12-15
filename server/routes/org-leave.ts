@@ -24,13 +24,18 @@ function isLeaveType(value: unknown): value is LeaveType {
 // current org. org_leave_balances is keyed by auth0_user_id (composite FK to
 // org_members), so writes/reads for a specific member are validated against an
 // existing membership before proceeding.
+// org-leave.ts resolveSub error check:
 async function resolveSub(orgId: string, userId: string): Promise<string | null> {
-  const { data } = await supabaseAdmin
+  const { data, error } = await supabaseAdmin
     .from('org_members')
     .select('auth0_user_id')
     .eq('auth0_user_id', userId)
     .eq('auth0_org_id', orgId)
     .maybeSingle()
+  if (error) {
+    console.error('resolveSub failed:', error)
+    throw new Error('Failed to resolve organization member.')
+  }
   return data?.auth0_user_id ?? null
 }
 

@@ -295,6 +295,11 @@ router.put('/api/userinfo', requireAuth, requireOrg, async (req: AuthedRequest, 
     return
   }
 
+  if (!data) {
+    res.status(404).json({ error: 'User profile not found.' })
+    return
+  }
+
   res.json({ ok: true, profile: data })
 })
 

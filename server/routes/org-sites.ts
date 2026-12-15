@@ -132,7 +132,16 @@ router.patch(
   async (req: AuthedRequest, res: Response) => {
     const body = (req.body ?? {}) as SiteBody
     const update: TablesUpdate<'org_sites'> = {}
+    // org-sites.ts PATCH name check:
     const patchName = body.site_name ?? body.name
+    if (typeof patchName === 'string') {
+      const trimmed = patchName.trim()
+      if (!trimmed) {
+        res.status(400).json({ error: 'site name cannot be empty.' })
+        return
+      }
+      update.site_name = trimmed
+    }
     if (typeof patchName === 'string') update.site_name = patchName.trim()
     if (body.address !== undefined) update.address = body.address ?? ''
     if (body.latitude !== undefined) update.latitude = body.latitude ?? 0

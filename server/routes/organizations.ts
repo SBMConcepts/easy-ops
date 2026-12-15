@@ -86,7 +86,9 @@ router.post('/api/organizations', async (req: Request, res: Response) => {
       },
       { onConflict: 'auth0_org_id' }
     )
-    if (orgErr) throw new Error(orgErr.message)
+    if (orgErr) {
+      throw new Error(`organizations upsert failed: ${orgErr.message}`)
+    }
 
     const { error: inviteErr } = await supabaseAdmin.from('invitations').insert({
       auth0_org_id: auth0Org.id,
@@ -94,7 +96,9 @@ router.post('/api/organizations', async (req: Request, res: Response) => {
       phone_number: mobileNumber || null,
       role: 'admin',
     })
-    if (inviteErr) throw new Error(inviteErr.message)
+    if (inviteErr) {
+      throw new Error(`invitations insert failed: ${inviteErr.message}`)
+    }
 
     const isTrialPlan = orgPlan === 'trial'
     const { error: subscriptionErr } = await supabaseAdmin.from('subscriptions').insert({
@@ -103,7 +107,9 @@ router.post('/api/organizations', async (req: Request, res: Response) => {
       status: isTrialPlan ? 'active' : 'trial',
       billing_state: isTrialPlan ? 'trial' : 'pending_payment_method',
     })
-    if (subscriptionErr) throw new Error(subscriptionErr.message)
+    if (subscriptionErr) {
+      throw new Error(`subscriptions insert failed: ${subscriptionErr.message}`)
+    }
 
     const { id: invitationId, url: invitationUrl } = await createOrgInvitationDetails({
       orgId: auth0Org.id,
@@ -122,11 +128,23 @@ router.post('/api/organizations', async (req: Request, res: Response) => {
     if (createdOrgId) {
       const cleanup = await Promise.allSettled([
         (async () => {
+          const { error: subDelErr } = await supabaseAdmin
+            .from('subscriptions')
+            .delete()
+            .eq('auth0_org_id', createdOrgId!)
+          if (subDelErr) throw new Error(`subscriptions cleanup failed: ${subDelErr.message}`)
+
+          const { error: invDelErr } = await supabaseAdmin
+            .from('invitations')
+            .delete()
+            .eq('auth0_org_id', createdOrgId!)
+          if (invDelErr) throw new Error(`invitations cleanup failed: ${invDelErr.message}`)
+
           const { error } = await supabaseAdmin
             .from('organizations')
             .delete()
             .eq('auth0_org_id', createdOrgId!)
-          if (error) throw new Error(error.message)
+          if (error) throw new Error(`organizations cleanup failed: ${error.message}`)
         })(),
         deleteAuth0Org(createdOrgId),
       ])

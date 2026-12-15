@@ -15,11 +15,16 @@ router.get('/api/org-lookup', async (req: Request, res: Response) => {
   }
 
   if (slug) {
-    const { data } = await supabaseAdmin
+    const { data, error } = await supabaseAdmin
       .from('organizations')
       .select('auth0_org_id, name, slug')
       .eq('slug', slug)
       .maybeSingle()
+    if (error) {
+      console.error('GET /api/org-lookup slug failed:', error)
+      res.status(500).json({ error: 'Failed to look up organization.' })
+      return
+    }
     if (data) {
       res.json({ auth0_org_id: data.auth0_org_id, name: data.name, slug: data.slug })
       return
@@ -27,24 +32,30 @@ router.get('/api/org-lookup', async (req: Request, res: Response) => {
   }
 
   if (email || phone) {
-    // public.users is keyed by (auth0_org_id, email/mobile_number), NOT
-    // globally unique on either — the same identifier can hold invites across
-    // multiple orgs. Take the most recent invite rather than .maybeSingle(),
-    // which errors on >1 row.
     let query = supabaseAdmin
       .from('users')
       .select('auth0_org_id')
       .order('created_at', { ascending: false })
       .limit(1)
     query = email ? query.eq('email', email) : query.eq('mobile_number', phone)
-    const { data: invites } = await query
-    const orgId = invites?.[0]?.auth0_org_id
+    const { data: matches, error: userErr } = await query
+    if (userErr) {
+      console.error('GET /api/org-lookup user query failed:', userErr)
+      res.status(500).json({ error: 'Failed to look up organization.' })
+      return
+    }
+    const orgId = matches?.[0]?.auth0_org_id
     if (orgId) {
-      const { data: org } = await supabaseAdmin
+      const { data: org, error: orgErr } = await supabaseAdmin
         .from('organizations')
         .select('auth0_org_id, name, slug')
         .eq('auth0_org_id', orgId)
         .maybeSingle()
+      if (orgErr) {
+        console.error('GET /api/org-lookup org query failed:', orgErr)
+        res.status(500).json({ error: 'Failed to look up organization.' })
+        return
+      }
       if (org) {
         res.json({ auth0_org_id: org.auth0_org_id, name: org.name, slug: org.slug })
         return

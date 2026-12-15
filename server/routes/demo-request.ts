@@ -46,8 +46,6 @@ router.post('/api/demo-request', async (req: Request, res: Response) => {
     return
   }
 
-  // Verified sender for the Resend domain. Falls back to Resend's onboarding
-  // sender if a custom from-address has not been configured yet.
   const from = process.env.DEMO_REQUEST_FROM ?? 'EasyOps <admin@easyops.co.za>'
 
   const html = `
@@ -64,6 +62,9 @@ router.post('/api/demo-request', async (req: Request, res: Response) => {
     </table>
   `
 
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 5000)
+
   try {
     const response = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -78,6 +79,7 @@ router.post('/api/demo-request', async (req: Request, res: Response) => {
         subject: `Demo request — ${company}`,
         html,
       }),
+      signal: controller.signal,
     })
 
     if (!response.ok) {
@@ -91,6 +93,8 @@ router.post('/api/demo-request', async (req: Request, res: Response) => {
   } catch (err) {
     console.error('[demo-request]', err)
     res.status(500).json({ error: 'Failed to send the demo request.' })
+  } finally {
+    clearTimeout(timer)
   }
 })
 
