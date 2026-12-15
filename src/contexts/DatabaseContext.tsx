@@ -12,7 +12,7 @@ const anonClient = createSupabaseClient() as TypedSupabaseClient
 const DatabaseContext = createContext<TypedSupabaseClient>(anonClient)
 
 function getSupabaseTokenUrl(): string {
-  const apiBase = (import.meta.env.VITE_API_URL?.trim() || '/api').replace(/\/$/, '')
+  const apiBase = (import.meta.env.APP_BASE_URL?.trim() || '/api').replace(/\/$/, '')
   return `${apiBase}/supabase-token`
 }
 
