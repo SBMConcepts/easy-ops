@@ -44,6 +44,16 @@ function getSafeReturnTo(returnTo?: string): string {
   return '/app'
 }
 
+function resolveApiBase(): string {
+  const env = typeof import.meta !== 'undefined' ? import.meta.env : undefined
+  const raw =
+    env?.VITE_APP_BASE_URL?.trim() ||
+    env?.VITE_API_BASE_URL?.trim() ||
+    env?.APP_BASE_URL?.trim() ||
+    '/api'
+  return raw.replace(/\/$/, '')
+}
+
 /** Fetch wrapper for the Express API: resolves the API base URL, sends the session cookie, and throws {@link ApiError} on non-2xx/204 responses (unless configured otherwise for `401`). */
 export function useOrgApi() {
   const apiFetch = useCallback(
@@ -61,7 +71,7 @@ export function useOrgApi() {
         reqHeaders.set('Content-Type', 'application/json')
       }
 
-      const apiBase = (import.meta.env.APP_BASE_URL?.trim() || '/api').replace(/\/$/, '')
+      const apiBase = resolveApiBase()
 
       const response = await fetch(`${apiBase}/${path.replace(/^\//, '')}`, {
         ...rest,
@@ -86,6 +96,7 @@ export function useOrgApi() {
           message = (body?.error ?? body?.message ?? message) as string
           // Trial lapsed without a confirmed payment method: only billing stays reachable.
           if (
+            typeof window !== 'undefined' &&
             response.status === 402 &&
             body?.code === 'billing_required' &&
             !window.location.pathname.startsWith('/app/workspace/billing')
@@ -98,7 +109,9 @@ export function useOrgApi() {
         throw new ApiError(response.status, message)
       }
 
-      return (await response.json()) as T
+      const text = await response.text()
+      if (!text) return null
+      return JSON.parse(text) as T
     },
     []
   )
