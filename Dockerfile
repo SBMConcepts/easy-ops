@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-# Build frontend assets.
+# Build frontend assets after type-checking.
 FROM node:24 AS frontend-build
 WORKDIR /app
 
@@ -8,7 +8,7 @@ COPY package.json package-lock.json ./
 RUN --mount=type=cache,id=easyops-frontend-npm,target=/root/.npm npm ci --no-audit --no-fund
 
 COPY . .
-RUN npx vite build
+RUN npx tsc -b && npx vite build
 
 # Compile the API separately so its TypeScript configuration remains authoritative.
 FROM node:24 AS backend-build
