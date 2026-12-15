@@ -43,19 +43,26 @@ router.post(
     const body = (req.body ?? {}) as OnboardingBody
 
     try {
-      // Provisioning and the trial start run in one DB transaction over HTTPS.
       const { data: completion, error } = await supabaseAdmin.rpc('complete_onboarding', {
         p_org_id: orgId,
         p_payload: body as Json,
         p_trial_days: getTrialDays(),
       })
-      if (error) throw new Error(error.message)
+      if (error) {
+        console.error('onboarding/complete RPC failed:', error)
+        res.status(500).json({ error: 'Failed to complete onboarding.' })
+        return
+      }
 
-      res.json({ ok: true, ...(completion as Record<string, unknown>) })
+      const payload =
+        completion && typeof completion === 'object' && !Array.isArray(completion)
+          ? (completion as Record<string, unknown>)
+          : {}
+
+      res.json({ ok: true, ...payload })
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Onboarding failed.'
-      console.error('onboarding/complete failed:', message)
-      res.status(500).json({ error: message })
+      console.error('onboarding/complete unexpected error:', err)
+      res.status(500).json({ error: 'Onboarding failed.' })
     }
   }
 )

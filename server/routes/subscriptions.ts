@@ -24,7 +24,8 @@ router.get(
       .limit(1)
       .maybeSingle()
     if (error) {
-      res.status(500).json({ error: error.message })
+      console.error('GET /api/subscriptions failed:', error)
+      res.status(500).json({ error: 'Failed to load subscription.' })
       return
     }
     if (!data) {

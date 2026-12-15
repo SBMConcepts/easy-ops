@@ -97,7 +97,13 @@ router.post(
     revokeQuery = email
       ? revokeQuery.eq('email', email)
       : revokeQuery.eq('phone_number', phoneNumber)
-    await revokeQuery
+
+    const { error: revokeErr } = await revokeQuery
+    if (revokeErr) {
+      console.error('POST /api/invitations revoke prior invites failed:', revokeErr)
+      res.status(500).json({ error: 'Failed to update prior invitations.' })
+      return
+    }
 
     const { data: invitation, error } = await supabaseAdmin
       .from('invitations')
@@ -111,18 +117,21 @@ router.post(
       .select('id, email, phone_number, role, token')
       .single()
 
-    if (error) {
+    if (error || !invitation) {
       console.error('POST /api/invitations insert failed:', error)
       res.status(500).json({ error: 'Failed to create invitation.' })
       return
     }
 
     const revokeFailedInvite = async () => {
-      await supabaseAdmin
+      const { error: cleanupErr } = await supabaseAdmin
         .from('invitations')
         .update({ revoked_at: new Date().toISOString() })
         .eq('id', invitation.id)
         .eq('auth0_org_id', orgId)
+      if (cleanupErr) {
+        console.error('POST /api/invitations cleanup revoke failed:', cleanupErr)
+      }
     }
 
     if (email) {
@@ -214,11 +223,16 @@ router.get('/api/accept-invite/:token', async (req: Request, res: Response) => {
     return
   }
 
-  const { data: organization } = await supabaseAdmin
+  const { data: organization, error: orgErr } = await supabaseAdmin
     .from('organizations')
     .select('name, slug')
     .eq('auth0_org_id', invitation.auth0_org_id)
     .maybeSingle()
+  if (orgErr) {
+    console.error('GET /api/accept-invite/:token org lookup failed:', orgErr)
+    res.status(500).json({ error: 'Failed to load organization details.' })
+    return
+  }
 
   res.json({
     valid: true,

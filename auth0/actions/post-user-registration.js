@@ -1,30 +1,31 @@
-/**
- * Auth0 Action: Post-User-Registration
- * Trigger: User Registration / Post User Registration
- *
- * NOTE: api.user is NOT available in this trigger — only api.cache exists.
- * To write app_metadata after registration you must call the Management API.
- *
- */
+async function fetchWithTimeout(url, options, timeoutMs = 5000) {
+  const controller = new AbortController()
+  const timer = setTimeout(function () {
+    controller.abort()
+  }, timeoutMs)
+  try {
+    return await fetch(url, Object.assign({}, options, { signal: controller.signal }))
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 exports.onExecutePostUserRegistration = async (event, api) => {
-  var domain = event.secrets.AUTH0_DOMAIN
-  var clientId = event.secrets.AUTH0_M2M_CLIENT_ID
-  var clientSecret = event.secrets.AUTH0_M2M_CLIENT_SECRET
-  var managementAudience = event.secrets.API_BASE_URL
-  var backendUrl = event.secrets.BACKEND_URL
-  var syncSecret = event.secrets.AUTH0_SYNC_SECRET
+  var domain = event.secrets && event.secrets.AUTH0_DOMAIN
+  var clientId = event.secrets && event.secrets.AUTH0_M2M_CLIENT_ID
+  var clientSecret = event.secrets && event.secrets.AUTH0_M2M_CLIENT_SECRET
+  var managementAudience = event.secrets && event.secrets.API_BASE_URL
+  var backendUrl = event.secrets && event.secrets.BACKEND_URL
+  var syncSecret = event.secrets && event.secrets.AUTH0_SYNC_SECRET
 
-  // ── 1. Stamp app_metadata via Management API ──────────────────────────────
   var existingRole = event.user.app_metadata && event.user.app_metadata.role
   var orgId = event.organization && event.organization.id ? event.organization.id : null
   var needsMetadataUpdate =
     !existingRole || (orgId && !(event.user.app_metadata && event.user.app_metadata.org_id))
 
-  if (needsMetadataUpdate && domain && clientId && clientSecret) {
+  if (needsMetadataUpdate && domain && clientId && clientSecret && managementAudience) {
     try {
-      // Get a Management API token
-      var tokenRes = await fetch('https://' + domain + '/oauth/token', {
+      var tokenRes = await fetchWithTimeout('https://' + domain + '/oauth/token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -34,27 +35,37 @@ exports.onExecutePostUserRegistration = async (event, api) => {
           audience: managementAudience,
         }),
       })
-      var tokenData = await tokenRes.json()
-      var mgmtToken = tokenData.access_token
+      var tokenData = tokenRes.ok ? await tokenRes.json() : null
+      var mgmtToken = tokenData && tokenData.access_token
 
       if (mgmtToken) {
         var patch = {}
-        if (!existingRole) patch.role = 'member' // default role for new users
+        if (!existingRole) patch.role = 'member'
         if (orgId && !(event.user.app_metadata && event.user.app_metadata.org_id)) {
           patch.org_id = orgId
         }
 
-        await fetch(`https://${domain}/api/v2/userinfo/${event.user.user_id}`, {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: 'Bearer ' + mgmtToken,
-          },
-          body: JSON.stringify({ app_metadata: patch }),
-        })
+        var patchRes = await fetchWithTimeout(
+          'https://' + domain + '/api/v2/users/' + encodeURIComponent(event.user.user_id),
+          {
+            method: 'PATCH',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: 'Bearer ' + mgmtToken,
+            },
+            body: JSON.stringify({ app_metadata: patch }),
+          }
+        )
+        if (!patchRes.ok) {
+          var patchText = await patchRes.text().catch(function () {
+            return ''
+          })
+          console.error(
+            '[post-registration] app_metadata PATCH failed: ' + patchRes.status + ' ' + patchText
+          )
+        }
       }
     } catch (err) {
-      // Non-fatal — post-login will still forward whatever metadata exists
       console.error(
         '[post-registration] app_metadata update error:',
         err && err.message ? err.message : err
@@ -62,14 +73,17 @@ exports.onExecutePostUserRegistration = async (event, api) => {
     }
   }
 
-  // ── 2. Sync user row to Supabase ──────────────────────────────────────────
   if (!backendUrl || !syncSecret) {
     console.warn('[post-registration] BACKEND_URL or AUTH0_SYNC_SECRET not set — skipping sync')
     return
   }
 
   try {
-    var res = await fetch(backendUrl + '/auth/sync', {
+    var normalizedBase = String(backendUrl).replace(/\/$/, '')
+    var syncUrl = normalizedBase.endsWith('/api')
+      ? normalizedBase + '/auth/sync'
+      : normalizedBase + '/api/auth/sync'
+    var res = await fetchWithTimeout(syncUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
