@@ -61,7 +61,7 @@ export function useOrgApi() {
         reqHeaders.set('Content-Type', 'application/json')
       }
 
-      const apiBase = (import.meta.env.VITE_API_URL?.trim() || '/api').replace(/\/$/, '')
+      const apiBase = (import.meta.env.APP_BASE_URL?.trim() || '/api').replace(/\/$/, '')
 
       const response = await fetch(`${apiBase}/${path.replace(/^\//, '')}`, {
         ...rest,
