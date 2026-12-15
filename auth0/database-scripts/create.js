@@ -1,10 +1,19 @@
+/**
+ * Auth0 Custom Database — CREATE script (user signup)
+ * Connection: Username-Password-Authentication (custom database)
+ *
+ * Requires an active, unrevoked, unexpired invitation in public.invitations.
+ * Provisions public.users, public.user_credentials, and public.org_members atomically.
+ *
+ * Sandbox globals used: configuration, ValidationError.
+ */
 function create(user, callback) {
   const bcrypt = require('bcrypt')
   const { Client } = require('pg')
 
-  const connectionString = configuration.DATABASE_URL
+  const connectionString = configuration.SUPABASE_DATABASE_URL
   if (!connectionString) {
-    return callback(new Error('DATABASE_URL is not configured for this connection.'))
+    return callback(new Error('SUPABASE_DATABASE_URL is not configured for this connection.'))
   }
 
   const email = user.email ? String(user.email).trim().toLowerCase() : null
@@ -20,7 +29,7 @@ function create(user, callback) {
   try {
     dsn = new URL(connectionString)
   } catch (e) {
-    return callback(new Error('DATABASE_URL is malformed.'))
+    return callback(new Error('SUPABASE_DATABASE_URL is malformed.'))
   }
 
   const rejectUnauthorized =
@@ -67,6 +76,7 @@ function create(user, callback) {
 
         const dbMobileNumber = phoneNumber || invite.phone_number || null
         const dbPhoneVerified = !!dbMobileNumber
+        const fullName = String(user.name || user.nickname || '').trim()
 
         const provisionSql =
           'WITH gen AS (SELECT gen_random_uuid() AS cred_id), ' +
@@ -97,9 +107,7 @@ function create(user, callback) {
           '  AND (($1::text IS NOT NULL AND lower(email) = $1) OR ($2::text IS NOT NULL AND phone_number = $2)) ' +
           '  AND accepted_at IS NULL AND revoked_at IS NULL' +
           ') ' +
-          'SELECT id FROM new_cred'
-
-        const fullName = String(user.name || user.nickname || '').trim()
+          'SELECT id, auth0_user_id FROM new_cred'
 
         client.query(
           provisionSql,
@@ -129,10 +137,13 @@ function create(user, callback) {
             const row = result && result.rows && result.rows[0]
             return callback(null, {
               user_id: row && row.id,
+              auth0_org_id: invite.auth0_org_id,
+              auth0_user_id: row && row.auth0_user_id,
+              name: fullName || undefined,
               email: email || undefined,
               email_verified: !!email,
-              phone_number: phoneNumber || undefined,
-              phone_verified: !!phoneNumber,
+              phone_number: dbMobileNumber || undefined,
+              phone_verified: dbPhoneVerified,
             })
           }
         )

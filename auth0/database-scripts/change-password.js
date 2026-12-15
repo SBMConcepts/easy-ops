@@ -2,11 +2,9 @@
  * Auth0 Custom Database — CHANGE PASSWORD script (password reset)
  * Connection: Username-Password-Authentication (custom database)
  *
- * Replaces the bcrypt hash in public.user_credentials. Auth0 invokes this for
- * both the "forgot password" reset flow and explicit password changes.
- *
- * Signature is (email, newPassword, callback). Return callback(null, true) when
- * a row was updated.
+ * Replaces the bcrypt hash in public.user_credentials.
+ * Signature is (identifier, newPassword, callback). Return callback(null, true)
+ * when a row was updated.
  *
  * Sandbox globals used: configuration.
  */
@@ -14,9 +12,14 @@ function changePassword(identifier, newPassword, callback) {
   const bcrypt = require('bcrypt')
   const { Client } = require('pg')
 
-  const connectionString = configuration.DATABASE_URL
+  const connectionString = configuration.SUPABASE_DATABASE_URL
   if (!connectionString) {
-    return callback(new Error('DATABASE_URL is not configured for this connection.'))
+    return callback(new Error('SUPABASE_DATABASE_URL is not configured for this connection.'))
+  }
+
+  const normalized = String(identifier || '').trim()
+  if (!normalized) {
+    return callback(null, false)
   }
 
   if (!newPassword) {
@@ -27,10 +30,13 @@ function changePassword(identifier, newPassword, callback) {
   try {
     dsn = new URL(connectionString)
   } catch (e) {
-    return callback(new Error('DATABASE_URL is malformed.'))
+    return callback(new Error('SUPABASE_DATABASE_URL is malformed.'))
   }
 
-  bcrypt.hash(newPassword, 10, function (hashErr, passwordHash) {
+  const rejectUnauthorized =
+    String(configuration.DB_SSL_REJECT_UNAUTHORIZED || '').toLowerCase() === 'true'
+
+  bcrypt.hash(newPassword, 12, function (hashErr, passwordHash) {
     if (hashErr) {
       return callback(hashErr)
     }
@@ -41,7 +47,7 @@ function changePassword(identifier, newPassword, callback) {
       host: dsn.hostname,
       port: dsn.port ? parseInt(dsn.port, 10) : 5432,
       database: dsn.pathname.replace(/^\//, '') || 'postgres',
-      ssl: { rejectUnauthorized: false },
+      ssl: { rejectUnauthorized },
     })
 
     client.connect(function (connErr) {
@@ -49,7 +55,6 @@ function changePassword(identifier, newPassword, callback) {
         return callback(connErr)
       }
 
-      const normalized = String(identifier || '').trim()
       const sql =
         'UPDATE public.user_credentials ' +
         'SET password_hash = $2, updated_at = now() ' +
