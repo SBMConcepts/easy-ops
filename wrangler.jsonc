@@ -40,9 +40,12 @@
       "name": "easy-ops",
       "routes": [
         {
-          "pattern": "*.easyops.co.za/*",
-          "custom_domain": true,
-          "zone_name": "easyops.co.za"
+          "pattern": "www.easyops.co.za",
+          "custom_domain": true
+        },
+        {
+          "pattern": "easyops.co.za",
+          "custom_domain": true
         }
       ],
       "vars": {
