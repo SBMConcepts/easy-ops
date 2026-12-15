@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto'
 import { Router, type Request, type Response } from 'express'
 
 import { supabaseAdmin } from '../lib/supabase-admin.js'
@@ -7,17 +8,17 @@ import { findActiveOrgMember } from '../lib/org-members.js'
 
 const router = Router()
 
-// Fields actually sent by auth0/actions/post-login.js + post-user-registration.js.
-// public.users is the real identity/profile table (NOT an invite table);
-// public.invitations is the separate pending-invite record; public.org_members
-// is per-org membership only (no email/avatar_url columns there — identity
-// display data lives on `users`, synced onto org_members.full_name/first_name/
-// last_name by the trg_sync_org_members_identity trigger... except that
-// trigger watches user_credentials, not users, so this route updates
-// org_members' name fields directly too).
+function hasValidSyncKey(req: Request, secret: string | undefined): boolean {
+  const header = req.header('x-api-key')
+  if (!secret || !header) return false
+  const a = Buffer.from(header, 'utf8')
+  const b = Buffer.from(secret, 'utf8')
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+
 router.post('/api/auth/sync', async (req: Request, res: Response) => {
   const secret = process.env.AUTH0_SYNC_SECRET
-  if (!secret || req.header('x-api-key') !== secret) {
+  if (!hasValidSyncKey(req, secret)) {
     res.status(401).json({ error: 'Invalid sync credentials.' })
     return
   }
@@ -38,32 +39,27 @@ router.post('/api/auth/sync', async (req: Request, res: Response) => {
     return
   }
 
-  // Every user in this B2B product belongs to a tenant: users.auth0_org_id is
-  // NOT NULL. Reject an orgless sync with a clean 400 rather than a DB error.
-  const auth0_org_id = typeof body.auth0_org_id === 'string' ? body.auth0_org_id : ''
+  const auth0_org_id = typeof body.auth0_org_id === 'string' ? body.auth0_org_id.trim() : ''
   if (!auth0_org_id) {
     res.status(400).json({ error: 'auth0_org_id is required.' })
     return
   }
 
-  // Custom-database users (`auth0|…`) were vetted by create.js. Federated users
-  // (`google-oauth2|…`, `sms|…`) only count an identifier once the provider has
-  // verified it, since it is later matched against invitations.
   const provider = body.auth0_user_id.split('|')[0]
   const isDatabaseUser = provider === 'auth0'
   const email =
-    body.email && (isDatabaseUser || body.email_verified === true) ? body.email.toLowerCase() : null
+    body.email && (isDatabaseUser || body.email_verified === true)
+      ? body.email.trim().toLowerCase()
+      : null
   const phoneNumber =
-    body.phone_number && (isDatabaseUser || provider === 'sms') ? body.phone_number : null
-  const full_name = body.full_name ?? ''
+    body.phone_number && (isDatabaseUser || provider === 'sms') ? body.phone_number.trim() : null
+  const full_name = typeof body.full_name === 'string' ? body.full_name.trim() : ''
 
   if (!email && !phoneNumber) {
     res.status(403).json({ error: 'A verified email or phone number is required.' })
     return
   }
 
-  // At least one identifier is guaranteed above; build the matching OR filter
-  // for whichever one(s) are present.
   const identifierFilter = [
     email ? `email.eq.${email}` : null,
     phoneNumber ? `phone_number.eq.${phoneNumber}` : null,
@@ -71,20 +67,25 @@ router.post('/api/auth/sync', async (req: Request, res: Response) => {
     .filter(Boolean)
     .join(',')
 
-  // A pending invitation establishes the role only for first enrollment. Once
-  // signup accepts it, the active membership becomes the sole role source so
-  // Auth0 metadata cannot change or downgrade database-authoritative access.
-  const { data: invite } = await supabaseAdmin
+  const nowIso = new Date().toISOString()
+
+  const { data: invite, error: inviteErr } = await supabaseAdmin
     .from('invitations')
-    .select('role')
+    .select('id, role')
     .eq('auth0_org_id', auth0_org_id)
     .or(identifierFilter)
     .is('accepted_at', null)
     .is('revoked_at', null)
-    .gt('expires_at', new Date().toISOString())
+    .gt('expires_at', nowIso)
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle()
+
+  if (inviteErr) {
+    console.error('POST /api/auth/sync invitation lookup failed:', inviteErr)
+    res.status(500).json({ error: 'Failed to verify invitation.' })
+    return
+  }
 
   const existingMember = await findActiveOrgMember(auth0_org_id, body.auth0_user_id)
 
@@ -93,12 +94,10 @@ router.post('/api/auth/sync', async (req: Request, res: Response) => {
     return
   }
 
-  // The invitation establishes the role on a user's first enrollment. Once
-  // create.js has accepted that invitation, subsequent Action syncs must use
-  // the existing membership role rather than the optional Auth0 metadata hint.
-  // Otherwise an undefined hint is converted to "member" and demotes the
-  // newly created admin before the browser reaches the onboarding guard.
-  const role: AccessRole = invite ? jobRoleToTier(invite.role) : jobRoleToTier('member')
+  // Preserve existing active membership role; use the invitation role on first enrollment.
+  const role: AccessRole = existingMember
+    ? jobRoleToTier(existingMember.role)
+    : jobRoleToTier(invite?.role)
 
   const { data: identity, error: identityErr } = await supabaseAdmin
     .from('users')
@@ -109,12 +108,8 @@ router.post('/api/auth/sync', async (req: Request, res: Response) => {
         email,
         full_name,
         avatar_url: body.avatar_url ?? null,
-        last_seen_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-        // Omit mobile_number entirely when Auth0 didn't report one on this
-        // login (event.user.phone_number is only set for phone-identifier
-        // signups) — including it as null would overwrite the admin-entered
-        // number create.js already wrote at signup on every later login.
+        last_seen_at: nowIso,
+        updated_at: nowIso,
         ...(phoneNumber ? { mobile_number: phoneNumber } : {}),
       },
       { onConflict: 'auth0_user_id' }
@@ -123,12 +118,11 @@ router.post('/api/auth/sync', async (req: Request, res: Response) => {
     .single()
 
   if (identityErr || !identity) {
-    res.status(500).json({ error: identityErr?.message ?? 'Failed to sync user.' })
+    console.error('POST /api/auth/sync users upsert failed:', identityErr)
+    res.status(500).json({ error: 'Failed to sync user profile.' })
     return
   }
 
-  // org_members references user_credentials; database users already have a row
-  // from create.js, federated users get theirs here (no password).
   if (!isDatabaseUser) {
     const { error: credentialsErr } = await supabaseAdmin.from('user_credentials').upsert(
       {
@@ -139,23 +133,19 @@ router.post('/api/auth/sync', async (req: Request, res: Response) => {
         email_verified: email !== null,
         phone_verified: phoneNumber !== null,
         identity_provider: provider,
-        last_synced_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
+        last_synced_at: nowIso,
+        updated_at: nowIso,
         ...(phoneNumber ? { mobile_number: phoneNumber } : {}),
       },
       { onConflict: 'auth0_user_id' }
     )
     if (credentialsErr) {
-      res.status(500).json({ error: credentialsErr.message })
+      console.error('POST /api/auth/sync user_credentials upsert failed:', credentialsErr)
+      res.status(500).json({ error: 'Failed to sync user credentials.' })
       return
     }
   }
 
-  // Only identity/role fields are touched here — assignment fields
-  // (department/site/shift/manager/employee_code/etc.) belong to
-  // /api/org-members and are left untouched. joined_at is intentionally
-  // omitted so it keeps its DB default on first insert and is never reset on
-  // subsequent logins (upsert only overwrites columns present in the payload).
   const { data: member, error: memberErr } = await supabaseAdmin
     .from('org_members')
     .upsert(
@@ -165,24 +155,31 @@ router.post('/api/auth/sync', async (req: Request, res: Response) => {
         full_name,
         role,
         status: 'active',
-        updated_at: new Date().toISOString(),
+        updated_at: nowIso,
       },
       { onConflict: 'auth0_org_id,auth0_user_id' }
     )
     .select('id')
     .single()
+
   if (memberErr || !member) {
-    res.status(500).json({ error: memberErr?.message ?? 'Failed to sync membership.' })
+    console.error('POST /api/auth/sync org_members upsert failed:', memberErr)
+    res.status(500).json({ error: 'Failed to sync organization membership.' })
     return
   }
 
-  // Stamp the invite as accepted now that the membership exists.
-  await supabaseAdmin
-    .from('invitations')
-    .update({ accepted_at: new Date().toISOString(), accepted_member_id: member.id })
-    .eq('auth0_org_id', auth0_org_id)
-    .or(identifierFilter)
-    .is('accepted_at', null)
+  if (invite) {
+    const { error: acceptErr } = await supabaseAdmin
+      .from('invitations')
+      .update({ accepted_at: nowIso, accepted_member_id: member.id })
+      .eq('id', invite.id)
+      .eq('auth0_org_id', auth0_org_id)
+      .is('accepted_at', null)
+
+    if (acceptErr) {
+      console.error('POST /api/auth/sync invitation accept failed:', acceptErr)
+    }
+  }
 
   res.json({ ok: true, role, permissions: permissionsForRole(role) })
 })

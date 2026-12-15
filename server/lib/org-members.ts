@@ -1,8 +1,6 @@
-// Shared org_members lookups.
 import { supabaseAdmin } from './supabase-admin.js'
 import type { Database } from '../types/supabase.js'
 
-/** An org_members row for a member whose status is 'active' — the RLS-equivalent membership shape. */
 export interface ActiveOrgMember {
   id: string
   auth0_user_id: string
@@ -10,11 +8,6 @@ export interface ActiveOrgMember {
   role: Database['public']['Enums']['org_role']
 }
 
-/**
- * Look up the (orgId, userId) org_members row with status = 'active' — the
- * same predicate auth0.current_role() uses in RLS, so Express and the DB agree
- * on who counts as an active member. Returns null if no such row exists.
- */
 export async function findActiveOrgMember(
   orgId: string,
   userId: string
@@ -27,6 +20,9 @@ export async function findActiveOrgMember(
     .eq('status', 'active')
     .maybeSingle()
 
-  if (error) throw new Error(error.message)
+  if (error) {
+    console.error('findActiveOrgMember failed:', error)
+    throw new Error('Failed to look up active organization membership.')
+  }
   return data
 }

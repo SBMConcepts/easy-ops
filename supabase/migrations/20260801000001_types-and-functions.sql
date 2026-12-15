@@ -2,7 +2,6 @@
 CREATE SCHEMA IF NOT EXISTS public;
 CREATE SCHEMA IF NOT EXISTS auth0;
 
--- If you use extensions.citext, create it too (optional; your types/functions don't depend on it)
 CREATE SCHEMA IF NOT EXISTS extensions;
 CREATE EXTENSION IF NOT EXISTS citext WITH SCHEMA extensions;
 
@@ -13,11 +12,7 @@ DECLARE
   v_enum_sql text[];
   v_exists boolean;
 BEGIN
-  -- 1) Create ENUM types if missing
-  -- Each element is: { type_name, enum_label_1, enum_label_2, ... }
-  -- We build a SQL list: 'a','b','c'
   FOR i IN 1..20 LOOP
-    -- map i -> type + labels
     CASE i
       WHEN 1 THEN v_type := 'org_plan';                 v_enum_sql := ARRAY['trial','starter','growth','pro','enterprise'];
       WHEN 2 THEN v_type := 'org_status';               v_enum_sql := ARRAY['provisioning','active','suspended','cancelled'];
@@ -62,22 +57,20 @@ BEGIN
     END IF;
   END LOOP;
 
--- Add payroll export format type too
-IF NOT EXISTS (
-  SELECT 1
-  FROM pg_type t
-  JOIN pg_namespace n ON n.oid = t.typnamespace
-  WHERE n.nspname = 'public'
-    AND t.typname = 'payroll_export_format'
-) THEN
-  EXECUTE $sql$
-    CREATE TYPE public.payroll_export_format AS ENUM
-      ('csv','xlsx','sage','pastel','xero','custom')
-  $sql$;
-END IF;
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_type t
+    JOIN pg_namespace n ON n.oid = t.typnamespace
+    WHERE n.nspname = 'public'
+      AND t.typname = 'payroll_export_format'
+  ) THEN
+    EXECUTE $sql$
+      CREATE TYPE public.payroll_export_format AS ENUM
+        ('csv','xlsx','sage','pastel','xero','custom')
+    $sql$;
+  END IF;
 END;
 $types$;
-
 
 -- ============================================================================
 -- auth0.* functions (JWT claims helpers)
@@ -98,7 +91,6 @@ $$;
 COMMENT ON FUNCTION auth0.jwt() IS
 'decoded auth0 jwt claims for the current request, OR {} WHEN unauthenticated';
 
-
 CREATE OR REPLACE FUNCTION auth0.current_org_id()
 RETURNS text
 LANGUAGE sql
@@ -115,7 +107,6 @@ AS $$
   );
 $$;
 
-
 CREATE OR REPLACE FUNCTION auth0.current_user_id()
 RETURNS text
 LANGUAGE sql
@@ -125,8 +116,6 @@ AS $$
   SELECT nullif(auth0.jwt()->>'sub', '');
 $$;
 
-
--- Determine current role from org_members
 CREATE OR REPLACE FUNCTION auth0.current_role()
 RETURNS public.org_role
 LANGUAGE plpgsql
@@ -149,7 +138,6 @@ BEGIN
 END;
 $$;
 
-
 CREATE OR REPLACE FUNCTION auth0.is_org_member()
 RETURNS boolean
 LANGUAGE sql
@@ -158,7 +146,6 @@ SET search_path = ''
 AS $$
   SELECT auth0.current_role() IS NOT NULL;
 $$;
-
 
 CREATE OR REPLACE FUNCTION auth0.is_org_admin()
 RETURNS boolean
@@ -169,7 +156,6 @@ AS $$
   SELECT auth0.current_role() IN ('owner', 'admin');
 $$;
 
-
 CREATE OR REPLACE FUNCTION auth0.is_org_manager()
 RETURNS boolean
 LANGUAGE sql
@@ -179,9 +165,6 @@ AS $$
   SELECT auth0.current_role() IN ('owner', 'admin', 'manager');
 $$;
 
-
--- (Optional but common) default grants for JWT/role helpers
--- Comment out if you manage grants elsewhere.
 GRANT EXECUTE ON FUNCTION auth0.jwt() TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION auth0.current_org_id() TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION auth0.current_user_id() TO authenticated, service_role;
@@ -189,7 +172,6 @@ GRANT EXECUTE ON FUNCTION auth0.current_role() TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION auth0.is_org_member() TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION auth0.is_org_admin() TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION auth0.is_org_manager() TO authenticated, service_role;
-
 
 -- ============================================================================
 -- public.* trigger helpers
@@ -206,24 +188,26 @@ BEGIN
 END;
 $$;
 
-
--- Sync member org id on updates (assumes triggers call this on relevant tables)
 CREATE OR REPLACE FUNCTION public.guard_audit_log()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
 AS $$
+DECLARE
+  v_user_id text := auth0.current_user_id();
+  v_org_id  text := auth0.current_org_id();
 BEGIN
-  IF auth0.current_user_id() IS NOT NULL THEN
-    NEW.auth0_user_id := auth0.current_user_id();
-    NEW.auth0_org_id := auth0.current_org_id();
+  IF v_user_id IS NOT NULL THEN
+    NEW.auth0_user_id := v_user_id;
+  END IF;
+  IF v_org_id IS NOT NULL THEN
+    NEW.auth0_org_id := v_org_id;
   END IF;
 
   RETURN NEW;
 END;
 $$;
-
 
 CREATE OR REPLACE FUNCTION public.set_ticket_sla()
 RETURNS trigger
@@ -255,9 +239,6 @@ BEGIN
 END;
 $$;
 
-
--- Generic trigger: when a parent key is cleared, null out a child FK.
--- Uses tg_argv: [child_table, child_col, parent_col]
 CREATE OR REPLACE FUNCTION public.tenant_null_child_ref()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -267,7 +248,6 @@ AS $$
 DECLARE
   v_child_table text := tg_argv[0];
   v_child_col   text := tg_argv[1];
-  v_parent_key  text := tg_argv[2];
   v_key_value   text := to_jsonb(OLD)->>tg_argv[2];
 BEGIN
   IF v_key_value IS NULL THEN
