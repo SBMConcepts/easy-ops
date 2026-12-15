@@ -8,25 +8,23 @@ function resolveSupabaseConfig(): { url: string; publishableKey: string } {
   const processEnv = typeof process !== 'undefined' ? process.env : undefined
 
   const url = (
-    metaEnv?.VITE_SUPABASE_URL ||
+    metaEnv?.SUPABASE_DATABASE_URL ||
     metaEnv?.SUPABASE_URL ||
     processEnv?.SUPABASE_URL ||
-    processEnv?.VITE_SUPABASE_URL ||
+    processEnv?.SUPABASE_DATABASE_URL ||
     ''
   ).trim()
 
   const publishableKey = (
-    metaEnv?.VITE_SUPABASE_PUBLISHABLE_KEY ||
     metaEnv?.SUPABASE_PUBLISHABLE_KEY ||
     processEnv?.SUPABASE_PUBLISHABLE_KEY ||
-    processEnv?.VITE_SUPABASE_PUBLISHABLE_KEY ||
     ''
   ).trim()
 
   if (!url || !publishableKey) {
     const missing = [
-      ...(!url ? ['SUPABASE_URL or VITE_SUPABASE_URL'] : []),
-      ...(!publishableKey ? ['SUPABASE_PUBLISHABLE_KEY or VITE_SUPABASE_PUBLISHABLE_KEY'] : []),
+      ...(!url ? ['SUPABASE_URL or SUPABASE_DATABASE_URL'] : []),
+      ...(!publishableKey ? ['SUPABASE_PUBLISHABLE_KEY '] : []),
     ]
     const message = `Missing Supabase environment variable(s): ${missing.join(', ')}.`
     console.error(`[Supabase] ${message}`)
