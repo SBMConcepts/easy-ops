@@ -39,13 +39,9 @@
       "name": "easy-ops",
       "routes": [
         {
-          "pattern": "www.easyops.co.za",
+          "pattern": "*.easyops.co.za/*",
           "custom_domain": true
         },
-        {
-          "pattern": "easyops.co.za",
-          "custom_domain": true
-        }
       ],
       "vars": {
         "APP_BASE_URL": "https://www.easyops.co.za",
