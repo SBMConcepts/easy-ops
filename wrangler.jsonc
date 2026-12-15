@@ -64,7 +64,16 @@
         "PAYSTACK_PLAN_STARTER_ANNUAL": "PLN_t7ltq5nn7pzc376",
         "PAYSTACK_PUBLIC_KEY": "pk_live_5201840a01403226b6ef65387a4ee32fdc9b3951",
         "PAYSTACK_SETUP_AMOUNT_CENTS": "100",
-        "PAYSTACK_WEBHOOK_URL": "https://www.easyops.co.za/api/billing/webhooks/paystack"
+        "PAYSTACK_WEBHOOK_URL": "https://www.easyops.co.za/api/billing/webhooks/paystack",
+        "AUTH0_DB_CONNECTION_ID": "con_ImCDzRAwSWZ8a5cv",
+        "AUTH0_DB_CONNECTION_NAME": "Username-Password-Authentication",
+        "AUTH0_ORG_ADMIN_ROLE_ID": "rol_Fr1xsvzfJDspJe0I",
+        "AUTH0_ORG_OWNER_ROLE_ID": "rol_OJJj1f1d1LUVMwtD",
+        "AUTH0_ORG_MANAGER_ROLE_ID": "rol_x9K7utcfLYrRao6D",
+        "AUTH0_ORG_MEMBER_ROLE_ID": "rol_0k6fTuipZgaFVFIe",
+        "AUTH0_JWKS_URL": "https://easyops.us.auth0.com/.well-known/jwks.json",
+        "AUTH0_GOOGLE_CONNECTION": "google-oauth2",
+        "AUTH0_GOOGLE_CONNECTION_ID": "con_L8l7EzutMqRzAqDw"
       }
     }
   }
