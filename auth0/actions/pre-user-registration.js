@@ -1,19 +1,12 @@
 /**
  * Auth0 Action: Pre-User-Registration
- * Trigger: User Registration / Pre User Registration
+ * Trigger: Pre User Registration
  *
- * Fires BEFORE a new user is persisted in Auth0. Use this to block or
- * enrich registrations before they are created.
+ * Blocks interactive self-service signups that arrive without an organization
+ * invitation or organization context, and stamps `auth0_org_id` onto
+ * `app_metadata` before the user record is persisted.
  *
- * Responsibilities:
- *  1. Block self-service signups that arrive WITHOUT an org invitation.
- *     EasyOps tenants are provisioned exclusively via POST /api/organizations
- *     (admin self-serve) or POST /api/invitations (invited employees).
- *     Direct signups to the Auth0 /authorize endpoint without an invitation
- *     token should be rejected to prevent orphaned users.
- *  2. For valid invitation-based signups, allow and pre-populate metadata.
- *
- * Required Secrets: none — this Action uses only event data.
+ * Required Secrets: none
  */
 
 exports.onExecutePreUserRegistration = async (event, api) => {
@@ -26,33 +19,26 @@ exports.onExecutePreUserRegistration = async (event, api) => {
   const query = (event.request && event.request.query) || {}
   const body = (event.request && event.request.body) || {}
 
-  const hasInvitation = !!(params.invitation || query.invitation || body.invitation)
-  const hasOrgContext = !!(
-    (event.organization && event.organization.id) ||
-    params.organization ||
-    query.organization ||
-    body.organization
-  )
-
-  console.log(
-    'pre-user-registration signals',
-    JSON.stringify({
-      hasInvitation,
-      hasOrgContext,
-      orgFromEvent: !!(event.organization && event.organization.id),
-      orgFromParams: !!params.organization,
-      orgFromQuery: !!query.organization,
-      invFromParams: !!params.invitation,
-      invFromQuery: !!query.invitation,
-    })
-  )
-
   const orgId =
     (event.organization && event.organization.id) ||
     params.organization ||
     query.organization ||
-    body.organization
+    body.organization ||
+    null
+
+  const hasInvitation = !!(params.invitation || query.invitation || body.invitation)
+  const hasOrgContext = !!orgId
+
+  if (!hasInvitation && !hasOrgContext) {
+    api.access.deny(
+      'invitation_required',
+      'An organization invitation is required to register for EasyOps.'
+    )
+    return
+  }
+
   if (orgId) {
     api.user.setAppMetadata('auth0_org_id', orgId)
+    api.user.setAppMetadata('org_id', orgId)
   }
 }

@@ -1,33 +1,61 @@
 /**
  * Auth0 Custom Email Provider Action
- * Trigger: custom-email-provider (Dashboard-only — edit from Branding > Email
- * Provider > Custom provider > Configure, or via "Edit in Expanded Editor").
+ * Trigger: custom-email-provider
  *
- * Sends Auth0's rendered email (verification, password reset, etc.) through
- * Resend, the same provider used by server/routes/demo-request.ts.
+ * Sends Auth0's rendered email (verification, password reset, MFA, etc.) via Resend.
+ * Supports Auth0's canonical `event.notification` fields (`to`, `html`, `text`, `from`)
+ * as well as legacy/test aliases (`recipient`, `as_html`, `as_text`).
  *
- * Required secrets (add via the Action's Secrets panel):
- *   RESEND_API_KEY   Resend API key (sending access only)
+ * Required Secrets:
+ *   RESEND_API_KEY   Resend API key (sending access)
  *   EMAIL_FROM       Verified sender, e.g. "EasyOps <no-reply@easyops.co.za>"
  */
 
+async function fetchWithTimeout(url, options, timeoutMs = 5000) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    return await fetch(url, { ...options, signal: controller.signal })
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 exports.onExecuteCustomEmailProvider = async (event, api) => {
-  const { recipient, subject, as_html, as_text } = event.notification
+  const apiKey = event.secrets && event.secrets.RESEND_API_KEY
+  const notification = event.notification || {}
+  const from = (event.secrets && event.secrets.EMAIL_FROM) || notification.from
+  const to = notification.to || notification.recipient
+  const subject = notification.subject
+  const html = notification.html || notification.as_html
+  const text = notification.text || notification.as_text
+
+  if (!apiKey || !from) {
+    console.error('[custom-email-provider] Missing RESEND_API_KEY or EMAIL_FROM secret')
+    api.notification.drop('Email provider secrets are not configured')
+    return
+  }
+
+  if (!to) {
+    console.error('[custom-email-provider] Missing recipient address on notification')
+    api.notification.drop('Missing recipient email address')
+    return
+  }
 
   let response
   try {
-    response = await fetch('https://api.resend.com/emails', {
+    response = await fetchWithTimeout('https://api.resend.com/emails', {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${event.secrets.RESEND_API_KEY}`,
+        Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        from: event.secrets.EMAIL_FROM,
-        to: [recipient],
+        from,
+        to: [to],
         subject,
-        html: as_html,
-        text: as_text,
+        ...(html ? { html } : {}),
+        ...(text ? { text } : {}),
       }),
     })
   } catch (err) {
@@ -35,17 +63,15 @@ exports.onExecuteCustomEmailProvider = async (event, api) => {
       '[custom-email-provider] Resend request failed:',
       err && err.message ? err.message : err
     )
-    // Network failure is transient — let Auth0 retry.
     api.notification.retry('Resend request failed')
     return
   }
 
   if (response.ok) return
 
-  const detail = await response.text()
+  const detail = await response.text().catch(() => '')
   console.error(`[custom-email-provider] Resend ${response.status}:`, detail)
 
-  // 429/5xx are retryable; other 4xx (bad sender, invalid recipient) are permanent.
   if (response.status === 429 || response.status >= 500) {
     api.notification.retry(`Resend returned ${response.status}`)
   } else {
