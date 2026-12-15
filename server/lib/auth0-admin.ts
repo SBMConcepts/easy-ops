@@ -7,8 +7,8 @@ function mgmt(): ManagementClient {
   if (_mgmt) return _mgmt
 
   const domain = process.env.AUTH0_DOMAIN?.replace(/^https?:\/\//, '').replace(/\/$/, '')
-  const clientId = process.env.AUTH0_M2M_CLIENT_ID ?? process.env.AUTH0_CLIENT_ID
-  const clientSecret = process.env.AUTH0_M2M_CLIENT_SECRET ?? process.env.AUTH0_CLIENT_SECRET
+  const clientId = process.env.AUTH0_M2M_CLIENT_ID ?? process.env.AUTH0_M2M_CLIENT_ID
+  const clientSecret = process.env.AUTH0_M2M_CLIENT_SECRET ?? process.env.AUTH0_M2M_CLIENT_SECRET
 
   if (!process.env.AUTH0_M2M_CLIENT_ID || !process.env.AUTH0_M2M_CLIENT_SECRET) {
     console.warn(

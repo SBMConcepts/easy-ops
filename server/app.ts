@@ -48,47 +48,82 @@ app.set('trust proxy', 1)
 
 app.use(
   cors({
-    origin: process.env.VITE_APP_URL ?? 'http://localhost:5173',
+    origin: (_requestOrigin, callback) => {
+      const allowedOrigin =
+        process.env.APP_BASE_URL ?? process.env.BASE_URL ?? 'http://localhost:5173'
+      callback(null, allowedOrigin)
+    },
     credentials: true,
     allowedHeaders: ['Authorization', 'Content-Type', 'x-api-key'],
   })
 )
 
-const oidcBaseURL =
-  process.env.OIDC_BASE_URL ??
-  process.env.BASE_URL ??
-  process.env.APP_URL ??
-  'http://localhost:5173'
-const auth0Issuer = `https://${(process.env.AUTH0_DOMAIN ?? '')
-  .replace(/^https?:\/\//, '')
-  .replace(/\/$/, '')}`
+let oidcMiddleware: ReturnType<typeof auth> | null = null
 
-app.use(
-  auth({
-    authRequired: false,
-    auth0Logout: true,
-    secret: process.env.AUTH0_SECRET,
-    baseURL: oidcBaseURL,
-    clientID: process.env.AUTH0_CLIENT_ID,
-    clientSecret: process.env.AUTH0_CLIENT_SECRET,
-    issuerBaseURL: auth0Issuer,
-    authorizationParams: {
-      response_type: 'code',
-      audience: process.env.AUTH0_AUDIENCE,
-      scope: 'openid profile email',
-    },
-    routes: {
-      login: false,
-      callback: '/api/callback',
-      logout: '/api/logout',
-      postLogoutRedirect: oidcBaseURL,
-    },
-    session: {
-      rolling: true,
-      cookie: { sameSite: 'Lax' },
-    },
-  })
-)
+function getOidcMiddleware(): ReturnType<typeof auth> {
+  if (!oidcMiddleware) {
+    const oidcBaseURL = (
+      process.env.APP_BASE_URL ??
+      process.env.BASE_URL ??
+      'http://localhost:5173'
+    ).trim()
+    const auth0Domain = (process.env.AUTH0_DOMAIN ?? '')
+      .replace(/^https?:\/\//, '')
+      .replace(/\/$/, '')
+      .trim()
+    const clientID = (process.env.AUTH0_CLIENT_ID ?? process.env.AUTH0_CLIENT_ID ?? '').trim()
+    const secret = (process.env.AUTH0_SYNC_SECRET ?? process.env.AUTH0_SYNC_SECRET ?? '').trim()
+    const clientSecret = (
+      process.env.AUTH0_CLIENT_SECRET ??
+      process.env.AUTH0_CLIENT_SECRET ??
+      ''
+    ).trim()
+
+    const missing = [
+      !auth0Domain && 'AUTH0_DOMAIN',
+      !clientID && 'AUTH0_CLIENT_ID',
+      !secret && 'AUTH0_SYNC_SECRET',
+    ].filter(Boolean)
+
+    if (missing.length > 0) {
+      throw new Error(`Missing required Auth0 OIDC environment variable(s): ${missing.join(', ')}`)
+    }
+
+    oidcMiddleware = auth({
+      authRequired: false,
+      auth0Logout: true,
+      secret,
+      baseURL: oidcBaseURL,
+      clientID,
+      ...(clientSecret ? { clientSecret } : {}),
+      issuerBaseURL: `https://${auth0Domain}`,
+      authorizationParams: {
+        response_type: 'code',
+        audience: process.env.AUTH0_AUDIENCE,
+        scope: 'openid profile email offline_access',
+      },
+      routes: {
+        login: false,
+        callback: '/auth/callback',
+        logout: '/auth/logout',
+        postLogoutRedirect: oidcBaseURL,
+      },
+      session: {
+        rolling: true,
+        cookie: { sameSite: 'Lax' },
+      },
+    })
+  }
+  return oidcMiddleware
+}
+
+app.use((req: Request, res: Response, next: NextFunction) => {
+  getOidcMiddleware()(req, res, next)
+})
+
+app.get('/api/billing/webhooks/paystack', (_req: Request, res: Response) => {
+  res.status(200).json({ status: 'ok', webhook: 'paystack', method: 'POST' })
+})
 
 app.post(
   '/api/billing/webhooks/paystack',
