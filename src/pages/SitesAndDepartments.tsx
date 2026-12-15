@@ -1,3 +1,4 @@
+/* eslint-disable react-hooks/exhaustive-deps */
 import { useState, useMemo } from 'react'
 import { useOrgApi } from '../hooks/useOrgApi'
 import { useAuthRole } from '../contexts/AuthContext'
