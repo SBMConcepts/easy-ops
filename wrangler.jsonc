@@ -1,5 +1,5 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
+  "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "easy-ops",
   "account_id": "a2abace3cef7345452a99f6ef49b5be7",
   "main": "worker/index.ts",

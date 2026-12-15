@@ -1,20 +1,17 @@
 {
   "compilerOptions": {
     "target": "ES2023",
-    "module": "preserve",
-    "moduleResolution": "bundler",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
     "outDir": "../dist",
-    "rootDir": "../",
+    "rootDir": ".",
     "incremental": true,
-    "tsBuildInfoFile": "../tsconfig.tsbuildinfo",
+    "tsBuildInfoFile": "./.tsbuildinfo",
     "strict": true,
+    "noImplicitAny": true,
     "skipLibCheck": true,
-    "strictNullChecks": true,
     "forceConsistentCasingInFileNames": true,
-    "noImplicitAny": false,
-    "strictBindCallApply": false,
     "resolveJsonModule": true,
-    "noFallthroughCasesInSwitch": false,
     "esModuleInterop": true,
     "types": [
       "node",
@@ -22,10 +19,10 @@
     ]
   },
   "include": [
-    "../*"
+    "./**/*.ts"
   ],
   "exclude": [
     "node_modules",
-    "dist",
+    "../dist"
   ]
 }
