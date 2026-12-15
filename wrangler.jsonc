@@ -19,7 +19,7 @@
     // Only /api reaches the Worker; everything else is served from static assets.
     "run_worker_first": [
       "/api/*"
-    ],
+    ]
   },
   "env": {
     "production": {
@@ -29,15 +29,17 @@
           "pattern": "www.easyops.co.za",
           "custom_domain": true,
           "zone_name": "easyops.co.za"
-        },
+        }
       ],
       "vars": {
-        "API_BASE_URL": "https://api.easyops.com",
-        "APP_BASE_URL": "https://easy-ops-com.vercel.app",
+        "API_BASE_URL": "https://www.easyops.co.za",
         "APP_URL": "https://www.easyops.co.za",
         "AUTH0_AUDIENCE": "https://api.easyops.com",
         "AUTH0_CLIENT_ID": "9WSsRq3aCbUxTv8XqY7kdYsPg2CzQpMS",
+        "AUTH0_SECRET": "21eb85c71328bd1839ab560097069057f0082a57be008e2724ba7034bb8f2543",
+        "AUTH0_CLIENT_SECRET": "LdwP870hmIjg-tddbldzbDmuWrtgU4SHUdmVAWB1bHD1xS0VDwg1BWAsCHQSUTmu",
         "AUTH0_DB_CONNECTION_ID": "con_ImCDzRAwSWZ8a5cv",
+        "AUTH0_DB_CONNECTION_NAME": "Username-Password-Authentication",
         "AUTH0_DOMAIN": "easyops.us.auth0.com",
         "AUTH0_M2M_CLIENT_ID": "wiMT3BEgMa94mmgLDMMAD3tyKr7Terco",
         "AUTH0_MANAGEMENT_API": "https://easyops.us.auth0.com/api/v2/",
@@ -48,15 +50,13 @@
         "AUTH0_ORG_MEMBER_ROLE_ID": "rol_0k6fTuipZgaFVFIe",
         "AUTH0_ISSUER": "https://easyops.us.auth0.com/",
         "AUTH0_JWKS_URL": "https://easyops.us.auth0.com/.well-known/jwks.json",
-        "AUTH0_SMS_CONNECTION_ID": "<enter_sms_connection_id_here>",
         "AUTH0_GOOGLE_CONNECTION": "google-oauth2",
         "AUTH0_GOOGLE_CONNECTION_ID": "con_L8l7EzutMqRzAqDw",
         "AWS_REGION": "us-east-1",
         "AWS_SNS_SENDER_ID": "27EASYOPS",
-        "BACKEND_URL": "https://api.easyops.com",
+        "BACKEND_URL": "https://www.easyops.co.za",
         "BASE_URL": "https://www.easyops.co.za",
         "BILLING_TRIAL_DAYS": "14",
-        "AUTH0_DB_CONNECTION_NAME": "Username-Password-Authentication",
         "OIDC_BASE_URL": "https://www.easyops.co.za",
         "PAYSTACK_CALLBACK_URL": "https://www.easyops.co.za/app/workspace/billing?checkout=complete",
         "PAYSTACK_PLAN_GROWTH": "PLN_ks82jmc0mvl305b",
@@ -72,15 +72,15 @@
         "SUPABASE_JWKS_URL": "https://mmpllukhcjwlwqgshudt.supabase.co/auth/v1/.well-known/jwks.json",
         "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_qBGqKzt6Bb6Up4hQRkw9DA_nAyfr2Vq",
         "SUPABASE_URL": "https://mmpllukhcjwlwqgshudt.supabase.co",
-        "VITE_API_URL": "https://api.easyops.com",
+        "VITE_API_URL": "https://www.easyops.co.za",
         "VITE_APP_URL": "https://www.easyops.co.za",
         "VITE_AUTH0_AUDIENCE": "https://api.easyops.com",
         "VITE_AUTH0_CLIENT_ID": "9WSsRq3aCbUxTv8XqY7kdYsPg2CzQpMS",
         "VITE_AUTH0_DOMAIN": "easyops.us.auth0.com",
         "VITE_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1tcGxsdWtoY2p3bHdxZ3NodWR0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIzMDc5MDYsImV4cCI6MjA5Nzg4MzkwNn0.sQjPF2Y9SoV55xv0GByr64xBbnRxtxhR4JJe261i4fg",
         "VITE_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_qBGqKzt6Bb6Up4hQRkw9DA_nAyfr2Vq",
-        "VITE_SUPABASE_URL": "https://mmpllukhcjwlwqgshudt.supabase.co",
-      },
-    },
-  },
+        "VITE_SUPABASE_URL": "https://mmpllukhcjwlwqgshudt.supabase.co"
+      }
+    }
+  }
 }
