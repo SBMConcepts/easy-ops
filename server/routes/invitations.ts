@@ -29,6 +29,18 @@ function appBaseUrl(): string {
   return url.toString().replace(/\/$/, '')
 }
 
+function maskEmail(email: string | null): string | null {
+  if (!email) return null
+  const [local, domain] = email.split('@')
+  if (!local || !domain) return '***'
+  return `${local[0] ?? '*'}***@${domain}`
+}
+
+function maskPhone(phone: string | null): string | null {
+  if (!phone) return null
+  return phone.length <= 4 ? '****' : `${phone.slice(0, 3)}***${phone.slice(-2)}`
+}
+
 router.post(
   '/api/invitations',
   requireAuth,
@@ -43,7 +55,8 @@ router.post(
       .eq('auth0_org_id', orgId)
       .maybeSingle()
     if (organizationErr) {
-      res.status(500).json({ error: organizationErr.message })
+      console.error('POST /api/invitations org lookup failed:', organizationErr)
+      res.status(500).json({ error: 'Failed to load organization.' })
       return
     }
     if (!organization) {
@@ -62,8 +75,6 @@ router.post(
       role?: string
     }
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
-    // Two frontend invite forms exist (Team Members page sends mobile_number,
-    // the legacy dialog sends phone_number) — accept either.
     const rawPhone = body.phone_number ?? body.mobile_number
     const phoneNumber = typeof rawPhone === 'string' ? rawPhone.trim() : ''
     if (!email && !phoneNumber) {
@@ -77,12 +88,6 @@ router.post(
 
     const tier = jobRoleToTier(body.role)
 
-    // public.invitations is the real pending-invite table (no unique
-    // constraint on auth0_org_id+email/phone_number, so re-inviting the same
-    // address/number revokes any still-pending invite first rather than
-    // relying on upsert). The real credentials/membership are created when
-    // the invitee enrols via Auth0's custom-DB create.js, which reads this
-    // row back by email OR phone_number and stamps accepted_at.
     let revokeQuery = supabaseAdmin
       .from('invitations')
       .update({ revoked_at: new Date().toISOString() })
@@ -107,35 +112,36 @@ router.post(
       .single()
 
     if (error) {
-      res.status(500).json({ error: error.message })
+      console.error('POST /api/invitations insert failed:', error)
+      res.status(500).json({ error: 'Failed to create invitation.' })
       return
     }
 
-    // Email invites go out via Auth0's native Organization Invitation API
-    // (Universal Login email). Auth0 has no SMS-based org invitation, so
-    // phone invites send our own link via Amazon SNS instead.
+    const revokeFailedInvite = async () => {
+      await supabaseAdmin
+        .from('invitations')
+        .update({ revoked_at: new Date().toISOString() })
+        .eq('id', invitation.id)
+        .eq('auth0_org_id', orgId)
+    }
+
     if (email) {
       let auth0Roles: string[]
       try {
         auth0Roles = auth0RolesForAccessRole(tier)
       } catch (err) {
-        const message =
-          err instanceof Error ? err.message : 'Auth0 organization admin role is unavailable.'
-        res.status(503).json({ error: message })
+        await revokeFailedInvite()
+        console.error('Auth0 role resolution failed:', err)
+        res.status(503).json({ error: 'Auth0 organization admin role is unavailable.' })
         return
       }
 
-      // Auth0's organization invitation API requires a NON-EMPTY inviter.name.
-      // The Team Members page only sends { email, role }, so fall back to the
-      // authenticated caller's identity (never an empty string, which Auth0
-      // rejects — silently breaking the invitation email).
       const inviterName = req.auth?.email || 'EasyOps'
-
       const clientId = process.env.AUTH0_CLIENT_ID
       if (!clientId) {
+        await revokeFailedInvite()
         res.status(500).json({
-          error:
-            'Auth0 client is not configured (AUTH0_CLIENT_ID); the invitation email cannot be sent.',
+          error: 'Auth0 client is not configured; the invitation email cannot be sent.',
         })
         return
       }
@@ -151,10 +157,10 @@ router.post(
             roles: auth0Roles,
           })) ?? null
       } catch (err) {
+        await revokeFailedInvite()
         console.error('Auth0 invitation send failed:', err)
-        const message = err instanceof Error ? err.message : 'Unknown Auth0 error.'
         res.status(502).json({
-          error: `The invitation was saved but the email could not be sent: ${message}`,
+          error: 'The invitation could not be delivered by email. Please retry.',
         })
         return
       }
@@ -169,10 +175,10 @@ router.post(
     try {
       await sendSms(phoneNumber, message)
     } catch (err) {
+      await revokeFailedInvite()
       console.error('Invitation SMS send failed:', err)
-      const message = err instanceof Error ? err.message : 'Unknown SMS error.'
       res.status(502).json({
-        error: `The invitation was saved but the SMS could not be sent: ${message}`,
+        error: 'The invitation SMS could not be sent. Please retry.',
       })
       return
     }
@@ -181,8 +187,6 @@ router.post(
   }
 )
 
-// Public lookup for the /accept-invite/:token landing page (invitee isn't logged in
-// yet, so this route is intentionally unauthenticated).
 router.get('/api/accept-invite/:token', async (req: Request, res: Response) => {
   const token = String(req.params.token || '').trim()
   if (!token) {
@@ -196,7 +200,8 @@ router.get('/api/accept-invite/:token', async (req: Request, res: Response) => {
     .eq('token', token)
     .maybeSingle()
   if (error) {
-    res.status(500).json({ error: error.message })
+    console.error('GET /api/accept-invite/:token failed:', error)
+    res.status(500).json({ error: 'Failed to validate invitation.' })
     return
   }
   if (
@@ -216,10 +221,11 @@ router.get('/api/accept-invite/:token', async (req: Request, res: Response) => {
     .maybeSingle()
 
   res.json({
-    auth0_org_id: invitation.auth0_org_id,
+    valid: true,
     org_name: organization?.name ?? '',
-    email: invitation.email,
-    phone_number: invitation.phone_number,
+    org_slug: organization?.slug ?? '',
+    masked_email: maskEmail(invitation.email),
+    masked_phone_number: maskPhone(invitation.phone_number),
   })
 })
 

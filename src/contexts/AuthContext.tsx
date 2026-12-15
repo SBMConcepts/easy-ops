@@ -1,18 +1,13 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-/* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react'
 import { useOrgApi } from '../hooks/useOrgApi'
 import type { CurrentUserProfile } from '../hooks/useCurrentUser'
 import type { Permission } from '../lib/permissions'
-import type { User as SupaUser, Session } from '@supabase/supabase-js'
-import { set } from 'date-fns'
+import type { Session } from '@supabase/supabase-js'
 
-/** An org_members access tier. */
 export type OrgRole = 'owner' | 'admin' | 'manager' | 'member'
 
-/** The authenticated caller's identity, org membership, and denormalized display fields (mirrors GET /api/userinfo). */
 export interface AuthUser {
-  id: AuthUser['auth0_user_id'] // profiles.auth0_user_id (text)
+  id: string
   auth0_org_id: string
   auth0_user_id: string
   full_name: string
@@ -45,24 +40,23 @@ export interface AuthUser {
   permissions: Permission[]
 }
 
-/** The authenticated caller's current organization. */
 export interface AuthOrganization {
-  id: AuthOrganization['auth0_org_id'] // organizations.auth0_org_id (text)
+  id: string
   auth0_org_id: string
   name: string
   slug: string | null
   plan: string | null
-  status: string | 'active'
-  industry: string | ''
-  country: string | ''
-  logo_url: string | ''
-  metadata: Record<string, any>
+  status: string
+  industry: string
+  country: string
+  logo_url: string
+  metadata: Record<string, unknown>
 }
 
 interface AuthContextType {
-  user: AuthUser
+  user: AuthUser | null
   session: Session | null
-  organization: AuthOrganization
+  organization: AuthOrganization | null
   isAuthenticated: boolean
   isLoading: boolean
   login: (options?: {
@@ -75,62 +69,16 @@ interface AuthContextType {
 }
 
 const AuthContext = createContext<AuthContextType>({
-  user: {
-    id: '',
-    auth0_org_id: '',
-    auth0_user_id: '',
-    full_name: '',
-    first_name: '',
-    last_name: '',
-    email: '',
-    department_id: '',
-    department_name: '',
-    manager_id: '',
-    manager_name: '',
-    avatar_url: '',
-    mobile_number: '',
-    address: '',
-    employment_type: '',
-    employee_code: '',
-    site_id: '',
-    site_name: '',
-    job_role_id: '',
-    job_role_name: '',
-    shift_id: '',
-    shift_name: '',
-    hourly_rate: 0,
-    tax_number: '',
-    national_id: '',
-    id_type: 'sa_id',
-    emergency_contact_name: '',
-    emergency_contact_phone: '',
-    status: '',
-    role: 'owner' as OrgRole,
-    permissions: [],
-  } as AuthUser,
-  organization: {
-    auth0_org_id: '',
-    name: '',
-    slug: '',
-    plan: '',
-    status: '',
-    industry: '',
-    country: '',
-    logo_url: '',
-    metadata: {},
-  } as AuthOrganization,
-  isAuthenticated: false,
+  user: null,
   session: null,
+  organization: null,
+  isAuthenticated: false,
   isLoading: true,
   login: async () => {},
   logout: () => {},
   refreshUser: async () => {},
 })
 
-/**
- * Provides the authenticated user/organization profile (loaded from GET
- * /api/userinfo) and auth actions to the app.
- */
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { apiFetch } = useOrgApi()
 
@@ -140,9 +88,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isLoading, setIsLoading] = useState(true)
   const [status, setStatus] = useState<'loading' | 'authed' | 'anon'>('loading')
 
-  // Fetch the current profile from the backend and map it into auth/org state.
-  const loadProfile = useCallback(async () => {
+  const loadProfile = useCallback(async (): Promise<boolean> => {
     const profile = await apiFetch<CurrentUserProfile>('/userinfo')
+    if (!profile?.auth0_user_id || !profile?.auth0_org_id) {
+      return false
+    }
 
     setUser({
       id: profile.auth0_user_id,
@@ -190,13 +140,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       slug: profile.org_name.toLowerCase().replace(/\s+/g, '-'),
       metadata: {},
     })
+
+    return true
   }, [apiFetch])
 
   const refreshUser = useCallback(async () => {
     try {
-      await loadProfile()
+      const ok = await loadProfile()
+      if (ok) {
+        setStatus('authed')
+      }
     } catch (err) {
       console.error('Failed to refresh profile context:', err)
+    } finally {
+      setIsLoading(false)
     }
   }, [loadProfile])
 
@@ -204,31 +161,39 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let cancelled = false
 
     const boot = async () => {
+      setIsLoading(true)
       try {
         await apiFetch('/session')
       } catch {
         if (!cancelled) {
           setUser(null)
           setOrganization(null)
+          setSession(null)
           setStatus('anon')
           setIsLoading(false)
-          setSession(null)
         }
         return
       }
 
       try {
-        await loadProfile()
-        if (!cancelled) setStatus('authed')
+        const ok = await loadProfile()
+        if (!cancelled) {
+          if (ok) {
+            setStatus('authed')
+          } else {
+            setUser(null)
+            setOrganization(null)
+            setStatus('anon')
+          }
+          setIsLoading(false)
+        }
       } catch (err) {
         console.error('Failed to load profile context:', err)
         if (!cancelled) {
           setUser(null)
           setOrganization(null)
           setStatus('anon')
-          // Profile load failed: stay anon, not "authed" — otherwise LoginPage
-          // and ProtectedRoute disagree on auth state and loop between routes.
-          setStatus('anon')
+          setIsLoading(false)
         }
       }
     }
@@ -256,21 +221,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   )
 
   const logout = useCallback(() => {
-    window.location.href = '/api/logout'
     setUser(null)
     setOrganization(null)
     setSession(null)
+    setStatus('anon')
     setIsLoading(false)
+    window.location.href = '/api/logout'
   }, [])
 
   return (
     <AuthContext.Provider
       value={{
-        user: user || ({} as AuthUser),
-        session: session,
-        organization: organization || ({} as AuthOrganization),
-        isAuthenticated: status === 'authed',
-        isLoading: status === 'loading',
+        user,
+        session,
+        organization,
+        isAuthenticated: status === 'authed' && Boolean(user) && Boolean(organization),
+        isLoading,
         login,
         logout,
         refreshUser,
@@ -281,7 +247,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   )
 }
 
-/** Access the current auth/organization state and auth actions. */
 export const useAuth = () => useContext(AuthContext)
 
 const ROLE_HIERARCHY: Record<OrgRole, number> = {
@@ -291,7 +256,6 @@ const ROLE_HIERARCHY: Record<OrgRole, number> = {
   owner: 3,
 }
 
-/** Role-tier and permission-scope gates for the current user, matching the server's `requirePermission`/RLS `has_permission` checks. */
 export const useAuthRole = () => {
   const { user } = useAuth()
 
@@ -300,8 +264,6 @@ export const useAuthRole = () => {
     return ROLE_HIERARCHY[user.role] >= ROLE_HIERARCHY[required]
   }
 
-  // Scope-based gate that matches the server (requirePermission) and RLS
-  // (has_permission). Prefer this over role tiers for action gating.
   const hasPermission = (permission: Permission) => {
     return !!user?.permissions?.includes(permission)
   }

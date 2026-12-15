@@ -57,7 +57,10 @@ async function getSubscription(orgId: string) {
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle()
-  if (error) throw new Error(error.message)
+  if (error) {
+    console.error('getSubscription failed:', error)
+    throw new Error('Failed to load subscription.')
+  }
   return data
 }
 
@@ -81,7 +84,10 @@ async function getSubscriptionByProvider(
   if (!lookup) return null
 
   const { data, error } = await lookup
-  if (error) throw new Error(error.message)
+  if (error) {
+    console.error('getSubscriptionByProvider failed:', error)
+    throw new Error('Failed to resolve subscription.')
+  }
   return data
 }
 
@@ -108,9 +114,6 @@ function summary(subscription: NonNullable<Awaited<ReturnType<typeof getSubscrip
 async function activateTrialFromTransaction(orgId: string, reference: string) {
   const subscription = await getSubscription(orgId)
   if (!subscription) throw new PaystackError('No subscription found for this organization.', 404)
-  if (subscription.provider_reference !== reference) {
-    throw new PaystackError('Checkout reference does not belong to this organization.', 404)
-  }
   if (!PAID_PLANS.has(subscription.plan)) {
     throw new PaystackError('This plan does not require hosted payment setup.', 400)
   }
@@ -125,7 +128,6 @@ async function activateTrialFromTransaction(orgId: string, reference: string) {
   }
 
   const now = new Date()
-  // Confirming a card mid-trial must not extend or restart it; the first charge lands when it ends.
   const existingTrialEnd = subscription.trial_ends_at ? new Date(subscription.trial_ends_at) : null
   const trialEnd =
     existingTrialEnd && existingTrialEnd.getTime() > now.getTime() + 60_000
@@ -161,7 +163,10 @@ async function activateTrialFromTransaction(orgId: string, reference: string) {
     .update(update)
     .eq('auth0_org_id', orgId)
     .eq('id', subscription.id)
-  if (error) throw new Error(error.message)
+  if (error) {
+    console.error('activateTrialFromTransaction update failed:', error)
+    throw new Error('Failed to activate subscription trial.')
+  }
   return (await getSubscription(orgId))!
 }
 
@@ -211,8 +216,11 @@ router.post(
         .update({ provider: 'paystack', provider_reference: reference })
         .eq('auth0_org_id', req.orgId!)
         .eq('id', subscription.id)
-      if (error) throw new Error(error.message)
-      res.json({ authorizationUrl: checkout.authorization_url })
+      if (error) {
+        console.error('checkout reference update failed:', error)
+        throw new Error('Failed to record checkout reference.')
+      }
+      res.json({ authorizationUrl: checkout.authorization_url, reference })
     } catch (error) {
       const result = publicError(error)
       res.status(result.status).json({ error: result.message })
@@ -227,7 +235,7 @@ router.post(
   requireRole('admin'),
   async (req: AuthedRequest, res: Response) => {
     try {
-      const reference = typeof req.body?.reference === 'string' ? req.body.reference : ''
+      const reference = typeof req.body?.reference === 'string' ? req.body.reference.trim() : ''
       if (!reference) throw new PaystackError('A checkout reference is required.', 400)
       const subscription = await getSubscription(req.orgId!)
       if (!subscription || subscription.provider_reference !== reference) {
@@ -287,6 +295,7 @@ export async function handlePaystackWebhook(req: Request, res: Response): Promis
     res.status(400).json({ error: 'Invalid webhook payload.' })
     return
   }
+
   const data = event.data ?? {}
   const reference = typeof data.reference === 'string' ? data.reference : null
   const subscriptionCode =
@@ -296,7 +305,11 @@ export async function handlePaystackWebhook(req: Request, res: Response): Promis
             ?.subscription_code === 'string'
         ? (data.subscription as { subscription_code: string }).subscription_code
         : null
-  const eventKey = `${event.event ?? 'unknown'}:${reference ?? createHash('sha256').update(rawBody).digest('hex')}`
+  const eventIdPart =
+    typeof data.id === 'number' || typeof data.id === 'string'
+      ? String(data.id)
+      : (subscriptionCode ?? reference ?? createHash('sha256').update(rawBody).digest('hex'))
+  const eventKey = `${event.event ?? 'unknown'}:${reference ?? 'no_ref'}:${eventIdPart}`
 
   let subscription
   try {
@@ -320,6 +333,7 @@ export async function handlePaystackWebhook(req: Request, res: Response): Promis
     })
     .select('id')
     .single()
+
   if (eventError?.code === '23505') {
     const { data: existingEvent, error: existingEventError } = await supabaseAdmin
       .from('billing_webhook_events')

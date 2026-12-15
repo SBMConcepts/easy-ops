@@ -57,9 +57,8 @@ router.post('/api/organizations', async (req: Request, res: Response) => {
   try {
     adminRoles = auth0RolesForAccessRole('admin')
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : 'Auth0 organization admin role is unavailable.'
-    res.status(503).json({ error: message })
+    console.error('organizations/create role configuration error:', err)
+    res.status(503).json({ error: 'Auth0 organization admin role is unavailable.' })
     return
   }
 
@@ -89,10 +88,6 @@ router.post('/api/organizations', async (req: Request, res: Response) => {
     )
     if (orgErr) throw new Error(orgErr.message)
 
-    // Seed the org creator as a pending invitation (public.invitations is the
-    // real invite table; public.users is identity/profile, not invites).
-    // The role carried here is what /api/auth/sync reads back to provision
-    // the owning membership when the creator completes signup.
     const { error: inviteErr } = await supabaseAdmin.from('invitations').insert({
       auth0_org_id: auth0Org.id,
       email: adminEmail,
@@ -110,7 +105,6 @@ router.post('/api/organizations', async (req: Request, res: Response) => {
     })
     if (subscriptionErr) throw new Error(subscriptionErr.message)
 
-    // No email provider: the registrant is sent straight to the invitation URL.
     const { id: invitationId, url: invitationUrl } = await createOrgInvitationDetails({
       orgId: auth0Org.id,
       inviterName: orgName,
@@ -138,12 +132,16 @@ router.post('/api/organizations', async (req: Request, res: Response) => {
       ])
       const cleanupFailures = cleanup.filter((result) => result.status === 'rejected')
       if (cleanupFailures.length > 0) {
-        console.error('organizations/create cleanup failed:', cleanupFailures)
+        console.error('organizations/create cleanup failed:', {
+          orgId: createdOrgId,
+          failures: cleanupFailures.map((f) =>
+            f.status === 'rejected' ? String(f.reason) : 'unknown'
+          ),
+        })
       }
     }
-    const message = err instanceof Error ? err.message : 'Organization creation failed.'
-    console.error('organizations/create failed:', message)
-    res.status(500).json({ error: message })
+    console.error('organizations/create failed:', err)
+    res.status(500).json({ error: 'Organization creation failed.' })
   }
 })
 
@@ -159,7 +157,8 @@ router.get(
       .maybeSingle()
 
     if (error) {
-      res.status(500).json({ error: error.message })
+      console.error('GET /api/organizations failed:', error)
+      res.status(500).json({ error: 'Failed to load organization.' })
       return
     }
     if (!data) {

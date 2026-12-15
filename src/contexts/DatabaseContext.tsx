@@ -1,59 +1,54 @@
-/* eslint-disable react-refresh/only-export-components */
-import React, { createContext, useContext, useEffect, useState } from 'react'
+import React, { createContext, useContext, useEffect, useState, useCallback } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../integrations/supabase/types'
 import { createSupabaseClient } from '../integrations/supabase/client'
+import { useAuth } from './AuthContext'
 
-/** A Supabase client typed against the generated {@link Database} schema. */
 export type TypedSupabaseClient = SupabaseClient<Database>
 
 const anonClient = createSupabaseClient() as TypedSupabaseClient
-
-const createAuthenticatedClient = (getToken: () => Promise<string | null>): TypedSupabaseClient =>
-  createSupabaseClient(getToken) as TypedSupabaseClient
 
 const DatabaseContext = createContext<TypedSupabaseClient>(anonClient)
 
 const SUPABASE_TOKEN_URL = `${(import.meta.env.VITE_API_URL ?? '/api').replace(/\/$/, '')}/supabase-token`
 
-const fetchSupabaseToken = async (): Promise<string | null> => {
-  try {
-    const res = await fetch(SUPABASE_TOKEN_URL, { credentials: 'include' })
-    if (!res.ok) return null
-    const body = (await res.json()) as { token?: string }
-    return body?.token ?? null
-  } catch {
-    return null
-  }
-}
-
-/**
- * Provides a Supabase client, starting anonymous and upgrading in the
- * background to a token-authenticated client once a Supabase JWT is available.
- */
 export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { isAuthenticated, user } = useAuth()
   const [authenticatedClient, setAuthenticatedClient] = useState<TypedSupabaseClient | null>(null)
 
-  const supabaseClient = authenticatedClient ?? anonClient
+  const getToken = useCallback(async (): Promise<string | null> => {
+    try {
+      const res = await fetch(SUPABASE_TOKEN_URL, { credentials: 'include' })
+      if (!res.ok) return null
+      const body = (await res.json()) as { token?: string }
+      return body?.token ?? null
+    } catch {
+      return null
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
 
-    const upgradeToAuthenticatedClient = async () => {
-      const token = await fetchSupabaseToken()
-      if (cancelled || !token) return
-
-      setAuthenticatedClient(createAuthenticatedClient(fetchSupabaseToken))
+    if (!isAuthenticated || !user?.auth0_user_id) {
+      setAuthenticatedClient(null)
+      return
     }
 
-    void upgradeToAuthenticatedClient()
+    void (async () => {
+      const token = await getToken()
+      if (cancelled || !token) return
+      setAuthenticatedClient(createSupabaseClient(getToken) as TypedSupabaseClient)
+    })()
+
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [isAuthenticated, user?.auth0_user_id, user?.auth0_org_id, getToken])
+
+  const supabaseClient = authenticatedClient ?? anonClient
 
   return <DatabaseContext.Provider value={supabaseClient}>{children}</DatabaseContext.Provider>
 }
 
-/** Access the current (anonymous or authenticated) Supabase client. */
 export const useDB = (): TypedSupabaseClient => useContext(DatabaseContext)

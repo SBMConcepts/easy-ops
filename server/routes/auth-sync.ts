@@ -98,7 +98,7 @@ router.post('/api/auth/sync', async (req: Request, res: Response) => {
   // the existing membership role rather than the optional Auth0 metadata hint.
   // Otherwise an undefined hint is converted to "member" and demotes the
   // newly created admin before the browser reaches the onboarding guard.
-  const role: AccessRole = invite ? jobRoleToTier(invite.role) : jobRoleToTier(existingMember!.role)
+  const role: AccessRole = invite ? jobRoleToTier(invite.role) : jobRoleToTier('member')
 
   const { data: identity, error: identityErr } = await supabaseAdmin
     .from('users')

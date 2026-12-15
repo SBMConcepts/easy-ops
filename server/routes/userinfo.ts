@@ -16,21 +16,42 @@ const AVATAR_MIME_EXT: Record<string, string> = {
   'image/webp': 'webp',
 }
 
+function detectImageMime(buf: Buffer): 'image/jpeg' | 'image/png' | 'image/webp' | null {
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return 'image/jpeg'
+  }
+  if (
+    buf.length >= 8 &&
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47 &&
+    buf[4] === 0x0d &&
+    buf[5] === 0x0a &&
+    buf[6] === 0x1a &&
+    buf[7] === 0x0a
+  ) {
+    return 'image/png'
+  }
+  if (
+    buf.length >= 12 &&
+    buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buf.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return 'image/webp'
+  }
+  return null
+}
+
 const avatarUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: AVATAR_MAX_BYTES, files: 1 },
 }).single('avatar')
 
-// Sanitize the Auth0 subject into a safe storage path segment. Auth0 subjects
-// (e.g. "auth0|abc") contain characters Supabase storage keys reject, so the
-// same transform is mirrored in the storage RLS policies (see the
-// avatars_policies migration) using regexp_replace.
 function safeSubject(sub: string): string {
   return sub.replace(/[^a-zA-Z0-9_-]/g, '_')
 }
 
-// Object layout: {auth0_org_id}/{sanitized_sub}/avatar.{ext} — the org is the
-// first folder segment and the user the second, matching the storage policies.
 function avatarFolder(orgId: string, sub: string): string {
   return `${orgId}/${safeSubject(sub)}`
 }
@@ -39,9 +60,6 @@ router.get('/api/userinfo', requireAuth, requireOrg, async (req: AuthedRequest, 
   const sub = req.auth!.sub
   const orgId = req.orgId!
 
-  // Identity + PII live on user_credentials (the tenant identity anchor). The
-  // organization-scoped membership (role, status) lives on org_members;
-  // avatar_url/emergency_contact_* live only on `users`.
   const { data: cred, error: credErr } = await supabaseAdmin
     .from('user_credentials')
     .select(
@@ -52,7 +70,8 @@ router.get('/api/userinfo', requireAuth, requireOrg, async (req: AuthedRequest, 
     .maybeSingle()
 
   if (credErr) {
-    res.status(500).json({ error: credErr.message })
+    console.error('GET /api/userinfo credentials failed:', credErr)
+    res.status(500).json({ error: 'Failed to load user profile.' })
     return
   }
   if (!cred) {
@@ -75,8 +94,6 @@ router.get('/api/userinfo', requireAuth, requireOrg, async (req: AuthedRequest, 
       .eq('auth0_org_id', orgId)
       .eq('auth0_user_id', sub)
       .maybeSingle(),
-    // avatar_url + emergency contact fields live only on `users`, not on
-    // org_members or user_credentials.
     supabaseAdmin
       .from('users')
       .select('avatar_url, emergency_contact_name, emergency_contact_phone')
@@ -102,8 +119,6 @@ router.get('/api/userinfo', requireAuth, requireOrg, async (req: AuthedRequest, 
       .eq('auth0_user_id', sub),
   ])
 
-  // Resolve display labels for the caller's assignment references. Each is a
-  // small per-org lookup table, so only fetch the ones actually assigned.
   const [deptRow, siteRow, jobRoleRow, shiftRow, managerRow] = await Promise.all([
     member?.department_id
       ? supabaseAdmin
@@ -199,8 +214,9 @@ router.get('/api/userinfo', requireAuth, requireOrg, async (req: AuthedRequest, 
   })
 })
 
-router.put('/api/userinfo', requireAuth, async (req: AuthedRequest, res: Response) => {
+router.put('/api/userinfo', requireAuth, requireOrg, async (req: AuthedRequest, res: Response) => {
   const sub = req.auth!.sub
+  const orgId = req.orgId!
   const body = (req.body ?? {}) as {
     full_name?: unknown
     first_name?: unknown
@@ -220,7 +236,6 @@ router.put('/api/userinfo', requireAuth, async (req: AuthedRequest, res: Respons
   if (typeof body.first_name === 'string') update.first_name = body.first_name
   if (typeof body.last_name === 'string') update.last_name = body.last_name
 
-  // Nullable contact fields: empty string clears them.
   const nullableText = (v: unknown): string | null | undefined => {
     if (v === undefined) return undefined
     if (v === null || v === '') return null
@@ -244,7 +259,6 @@ router.put('/api/userinfo', requireAuth, async (req: AuthedRequest, res: Respons
     }
   }
 
-  // emergency_contact_name/phone live only on `users`, not user_credentials.
   const usersUpdate: TablesUpdate<'users'> = {}
   const ecName = nullableText(body.emergency_contact_name)
   if (ecName !== undefined) usersUpdate.emergency_contact_name = ecName
@@ -255,8 +269,10 @@ router.put('/api/userinfo', requireAuth, async (req: AuthedRequest, res: Respons
       .from('users')
       .update(usersUpdate)
       .eq('auth0_user_id', sub)
+      .eq('auth0_org_id', orgId)
     if (usersErr) {
-      res.status(500).json({ error: usersErr.message })
+      console.error('PUT /api/userinfo users update failed:', usersErr)
+      res.status(500).json({ error: 'Failed to update emergency contact details.' })
       return
     }
   }
@@ -265,6 +281,7 @@ router.put('/api/userinfo', requireAuth, async (req: AuthedRequest, res: Respons
     .from('user_credentials')
     .update(update)
     .eq('auth0_user_id', sub)
+    .eq('auth0_org_id', orgId)
     .select('id, auth0_org_id, auth0_user_id, full_name, email')
     .maybeSingle()
 
@@ -273,17 +290,14 @@ router.put('/api/userinfo', requireAuth, async (req: AuthedRequest, res: Respons
       res.status(409).json({ error: 'That mobile number is already in use.' })
       return
     }
-    res.status(500).json({ error: error.message })
+    console.error('PUT /api/userinfo credentials update failed:', error)
+    res.status(500).json({ error: 'Failed to update user profile.' })
     return
   }
-
-  // org_members' display-name fields are now kept in sync by a DB trigger
-  // (trg_sync_org_members_identity) fired off this update, not app code.
 
   res.json({ ok: true, profile: data })
 })
 
-// Upload (or replace) the caller's profile avatar. Multipart field name: "avatar".
 router.post(
   '/api/userinfo/avatar',
   requireAuth,
@@ -313,9 +327,10 @@ router.post(
       return
     }
 
-    const ext = AVATAR_MIME_EXT[file.mimetype]
-    if (!ext) {
-      res.status(415).json({ error: 'Unsupported image type. Use JPEG, PNG, or WebP.' })
+    const detectedMime = detectImageMime(file.buffer)
+    const ext = detectedMime ? AVATAR_MIME_EXT[detectedMime] : undefined
+    if (!detectedMime || !ext) {
+      res.status(415).json({ error: 'Unsupported or invalid image file. Use JPEG, PNG, or WebP.' })
       return
     }
 
@@ -324,14 +339,14 @@ router.post(
 
     const { error: uploadErr } = await supabaseAdmin.storage
       .from(AVATAR_BUCKET)
-      .upload(objectPath, file.buffer, { contentType: file.mimetype, upsert: true })
+      .upload(objectPath, file.buffer, { contentType: detectedMime, upsert: true })
 
     if (uploadErr) {
-      res.status(500).json({ error: uploadErr.message })
+      console.error('POST /api/userinfo/avatar storage upload failed:', uploadErr)
+      res.status(500).json({ error: 'Failed to upload avatar.' })
       return
     }
 
-    // Remove stale variants left over from a previously uploaded format.
     const staleObjects = Object.values(AVATAR_MIME_EXT)
       .filter((e) => e !== ext)
       .map((e) => `${folder}/avatar.${e}`)
@@ -340,7 +355,6 @@ router.post(
     }
 
     const { data: pub } = supabaseAdmin.storage.from(AVATAR_BUCKET).getPublicUrl(objectPath)
-    // Cache-bust so the browser fetches the new image after a replace.
     const avatarUrl = `${pub.publicUrl}?v=${Date.now()}`
 
     const { data, error } = await supabaseAdmin
@@ -352,14 +366,14 @@ router.post(
       .maybeSingle()
 
     if (error) {
-      res.status(500).json({ error: error.message })
+      console.error('POST /api/userinfo/avatar profile update failed:', error)
+      res.status(500).json({ error: 'Failed to save avatar URL.' })
       return
     }
     res.json({ ok: true, avatar_url: avatarUrl, profile: data })
   }
 )
 
-// Remove the caller's profile avatar.
 router.delete(
   '/api/userinfo/avatar',
   requireAuth,
@@ -372,7 +386,8 @@ router.delete(
     const objects = Object.values(AVATAR_MIME_EXT).map((e) => `${folder}/avatar.${e}`)
     const { error: removeErr } = await supabaseAdmin.storage.from(AVATAR_BUCKET).remove(objects)
     if (removeErr) {
-      res.status(500).json({ error: removeErr.message })
+      console.error('DELETE /api/userinfo/avatar storage remove failed:', removeErr)
+      res.status(500).json({ error: 'Failed to remove avatar file.' })
       return
     }
 
@@ -385,7 +400,8 @@ router.delete(
       .maybeSingle()
 
     if (error) {
-      res.status(500).json({ error: error.message })
+      console.error('DELETE /api/userinfo/avatar profile update failed:', error)
+      res.status(500).json({ error: 'Failed to clear avatar URL.' })
       return
     }
     res.json({ ok: true, avatar_url: null, profile: data })

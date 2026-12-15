@@ -1,6 +1,5 @@
 const PAYSTACK_API_BASE_URL = process.env.PAYSTACK_API_BASE_URL || 'https://api.paystack.co'
-
-const PAYSTACK_CALLBACK_URL = process.env.PAYSTACK_CALLBACK_URL
+const PAYSTACK_TIMEOUT_MS = 10_000
 
 interface PaystackApiResponse<T> {
   status: boolean
@@ -51,20 +50,37 @@ function getSecretKey(): string {
 }
 
 async function request<T>(path: string, init: RequestInit): Promise<T> {
-  const response = await fetch(`${PAYSTACK_API_BASE_URL}${path}`, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${getSecretKey()}`,
-      'Content-Type': 'application/json',
-      ...init.headers,
-    },
-  })
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), PAYSTACK_TIMEOUT_MS)
 
-  const payload = (await response.json().catch(() => null)) as PaystackApiResponse<T> | null
-  if (!response.ok || !payload?.status) {
-    throw new PaystackError(payload?.message || 'Paystack request failed.', response.status)
+  try {
+    const response = await fetch(`${PAYSTACK_API_BASE_URL}${path}`, {
+      ...init,
+      signal: controller.signal,
+      headers: {
+        Authorization: `Bearer ${getSecretKey()}`,
+        'Content-Type': 'application/json',
+        ...init.headers,
+      },
+    })
+
+    const payload = (await response.json().catch(() => null)) as PaystackApiResponse<T> | null
+    if (!response.ok || !payload?.status) {
+      throw new PaystackError(
+        payload?.message || 'Paystack request failed.',
+        response.status || 502
+      )
+    }
+    return payload.data
+  } catch (err) {
+    if (err instanceof PaystackError) throw err
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new PaystackError('Paystack request timed out.', 504)
+    }
+    throw new PaystackError('Paystack request failed.', 502)
+  } finally {
+    clearTimeout(timer)
   }
-  return payload.data
 }
 
 export function getPaystackPlanCode(plan: string): string {

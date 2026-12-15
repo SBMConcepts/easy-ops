@@ -2,6 +2,18 @@ import { Pool, type PoolClient } from 'pg'
 
 let pool: Pool | undefined
 
+function shouldRejectUnauthorizedTls(): boolean {
+  const flag = process.env.DB_SSL_REJECT_UNAUTHORIZED?.trim().toLowerCase()
+  if (flag === 'false' || flag === '0') {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('DB_SSL_REJECT_UNAUTHORIZED=false is not permitted in production.')
+    }
+    return false
+  }
+  if (flag === 'true' || flag === '1') return true
+  return process.env.NODE_ENV !== 'development' && process.env.NODE_ENV !== 'test'
+}
+
 function getPool(): Pool {
   if (pool) return pool
 
@@ -10,14 +22,16 @@ function getPool(): Pool {
     throw new Error('Missing DATABASE_URL or SUPABASE_DATABASE_URL.')
   }
 
+  const useSsl =
+    process.env.DB_SSL !== 'false' && !/[?&]sslmode=disable(?:&|$)/i.test(connectionString)
+
   pool = new Pool({
     connectionString,
-    ssl: { rejectUnauthorized: false },
+    ...(useSsl ? { ssl: { rejectUnauthorized: shouldRejectUnauthorizedTls() } } : {}),
   })
   return pool
 }
 
-/** Execute related writes on one connection so they commit or roll back together. */
 export async function withDatabaseTransaction<T>(
   callback: (client: PoolClient) => Promise<T>
 ): Promise<T> {

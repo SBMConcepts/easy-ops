@@ -7,6 +7,8 @@ import { TooltipProvider } from './components/ui/tooltip'
 import AppLayout from './components/AppLayout'
 import ProtectedRoute from './components/ProtectedRoute'
 import { useAuth, AuthProvider } from './contexts/AuthContext'
+import { DatabaseProvider } from './contexts/DatabaseContext'
+
 const CheckIn = lazy(() => import('./pages/CheckIn'))
 const Compliance = lazy(() => import('./pages/Compliance'))
 const EmployeeManagement = lazy(() => import('./pages/EmployeeManagement'))
@@ -58,8 +60,6 @@ const NavigateToInvite = () => {
   return <Navigate to={`/accept-invite/${encodeURIComponent(token ?? '')}`} replace />
 }
 
-// ── Marketing shell ──────────────────────────────────────────────────────────────
-// Served at the root domain — public pages only, no authenticated routes.
 const MarketingRoutes = () => (
   <Suspense fallback={<DashboardLoader />}>
     <Routes>
@@ -86,18 +86,14 @@ const MarketingRoutes = () => (
   </Suspense>
 )
 
-// ── Workspace shell ──────────────────────────────────────────────────────────────
-// Authenticated application routes. Organization context is derived automatically via JWT.
 const WorkspaceShell = () => {
   const { isAuthenticated, isLoading, user, organization } = useAuth()
 
-  // Handle initialization loading frames safely
-  if (isLoading || (isAuthenticated && !user) || (isAuthenticated && !organization)) {
+  if (isLoading) {
     return <DashboardLoader />
   }
 
-  // Enforce global authentication fallback across the workspace route tree
-  if (!isAuthenticated) {
+  if (!isAuthenticated || !user || !organization) {
     return <Navigate to="/login" replace />
   }
 
@@ -111,9 +107,7 @@ const WorkspaceShell = () => {
             </ProtectedRoute>
           }
         >
-          {/* Workspace default landing (DashboardRouter dynamically renders based on user.role) */}
           <Route index element={<DashboardRouter />} />
-          {/* General Staff & Operator Views */}
           <Route
             path="check-in"
             element={
@@ -131,7 +125,6 @@ const WorkspaceShell = () => {
             }
           />
           <Route path="reports" element={<Reports />} />
-          {/* Management & Administration Views with RBAC */}
           <Route
             path="employees-management"
             element={
@@ -180,7 +173,6 @@ const WorkspaceShell = () => {
               </ProtectedRoute>
             }
           />
-
           <Route
             path="support-center"
             element={
@@ -189,7 +181,6 @@ const WorkspaceShell = () => {
               </ProtectedRoute>
             }
           />
-
           <Route
             path="safety"
             element={
@@ -198,7 +189,6 @@ const WorkspaceShell = () => {
               </ProtectedRoute>
             }
           />
-
           <Route
             path="school-fleet"
             element={
@@ -207,7 +197,6 @@ const WorkspaceShell = () => {
               </ProtectedRoute>
             }
           />
-
           <Route
             path="education-connect"
             element={
@@ -216,7 +205,6 @@ const WorkspaceShell = () => {
               </ProtectedRoute>
             }
           />
-
           <Route
             path="workspace/general"
             element={
@@ -225,7 +213,6 @@ const WorkspaceShell = () => {
               </ProtectedRoute>
             }
           />
-
           <Route
             path="workspace/billing"
             element={
@@ -234,7 +221,6 @@ const WorkspaceShell = () => {
               </ProtectedRoute>
             }
           />
-
           <Route
             path="workspace/members"
             element={
@@ -243,8 +229,6 @@ const WorkspaceShell = () => {
               </ProtectedRoute>
             }
           />
-
-          {/* --- PERSONAL SETTINGS ROUTES --- */}
           <Route
             path="settings"
             element={
@@ -253,7 +237,6 @@ const WorkspaceShell = () => {
               </ProtectedRoute>
             }
           >
-            {/* Redirect /app/settings to /app/settings/profile */}
             <Route index element={<Navigate to="profile" replace />} />
             <Route path="profile" element={<SettingsProfile />} />
             <Route path="attendance" element={<SettingsAttendance />} />
@@ -266,23 +249,21 @@ const WorkspaceShell = () => {
   )
 }
 
-// ── App Root ──────────────────────────────────────────────────────────────────
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <AuthProvider>
-      <TooltipProvider>
-        <Sonner />
-        <BrowserRouter>
-          <RouteSeo />
-          <Routes>
-            {/* All secure workspace views live under /app instead of /t/:slug */}
-            <Route path="/app/*" element={<WorkspaceShell />} />
-
-            {/* Root-level marketing/public pages */}
-            <Route path="/*" element={<MarketingRoutes />} />
-          </Routes>
-        </BrowserRouter>
-      </TooltipProvider>
+      <DatabaseProvider>
+        <TooltipProvider>
+          <Sonner />
+          <BrowserRouter>
+            <RouteSeo />
+            <Routes>
+              <Route path="/app/*" element={<WorkspaceShell />} />
+              <Route path="/*" element={<MarketingRoutes />} />
+            </Routes>
+          </BrowserRouter>
+        </TooltipProvider>
+      </DatabaseProvider>
     </AuthProvider>
   </QueryClientProvider>
 )

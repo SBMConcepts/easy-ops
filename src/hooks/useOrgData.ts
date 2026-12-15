@@ -1,20 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
-import { useDB } from '../contexts/DatabaseContext'
 import { useAuth } from '../contexts/AuthContext'
 import { useOrgApi } from './useOrgApi'
 import type { Database } from '../integrations/supabase/types'
 
-// v2 operational tables. org_sites replaces the legacy `sites` table; the daily
-// org_attendance aggregate (one row per user per day) replaces the legacy
-// `attendance_records` event log. Typed directly from the generated schema —
-// the useDB() client is fully typed, so no `any` casts are needed.
-
-// org_attendance stores only raw references (auth0_user_id, department_id,
-// site_id). The Express endpoint enriches each row with the resolved identity
-// (first/last/full name via the users row for that auth0_user_id) and the
-// department/site display names, so the client never renders an Auth0 sub or a
-// UUID.
-/** A daily org_attendance row enriched with resolved user, department, and site display fields. */
 export type AttendanceRow = Database['public']['Tables']['org_attendance']['Row'] & {
   first_name: string | null
   last_name: string | null
@@ -23,7 +11,6 @@ export type AttendanceRow = Database['public']['Tables']['org_attendance']['Row'
   site_name: string | null
 }
 
-/** Aggregate attendance figures for an organization over a requested date range. */
 export interface AttendanceStats {
   total_employees: number
   present: number
@@ -35,7 +22,6 @@ export interface AttendanceStats {
   total: number
 }
 
-/** GET /api/org-attendance response for a date range. */
 export interface AttendanceReport {
   attendance: AttendanceRow[]
   stats: AttendanceStats
@@ -59,7 +45,6 @@ export const complianceKeys = {
   summary: () => [...complianceKeys.all, 'summary'] as const,
 }
 
-/** A single BCEA compliance violation for one employee/week. */
 export interface ComplianceViolation {
   employee_id: string
   week_start: string
@@ -68,7 +53,6 @@ export interface ComplianceViolation {
   reasons: string[]
 }
 
-/** GET /api/compliance response: overall score plus the individual violations found. */
 export interface ComplianceSummary {
   compliance_score: number
   pass_count: number
@@ -76,21 +60,17 @@ export interface ComplianceSummary {
   violations: ComplianceViolation[]
 }
 
-// ── 1. Sites Data ────────────────────────────────────────────────────────
-/** Fetch the org's sites (org_sites). */
 export function useSites() {
   const { apiFetch } = useOrgApi()
   const { user } = useAuth()
-  const supabase = useDB()
 
   return useQuery({
     queryKey: sitesKeys.lists(),
     queryFn: async () => {
-      // /api/org-sites returns a bare array of serialized sites.
       const sites = await apiFetch<SiteRow[]>('org-sites')
       return sites ?? []
     },
-    enabled: !!user && !!supabase,
+    enabled: Boolean(user?.auth0_user_id),
     staleTime: 1000 * 60 * 10,
   })
 }
@@ -103,8 +83,6 @@ function attendanceQueryString(dateFrom?: string, dateTo?: string) {
   }).toString()
 }
 
-// ── 2. Attendance Records (via Express) ─────────────────────────────────
-/** Fetch the org's daily attendance aggregate rows. */
 export function useAttendanceRecords(dateFrom?: string, dateTo?: string) {
   const { apiFetch } = useOrgApi()
   const { user } = useAuth()
@@ -117,11 +95,10 @@ export function useAttendanceRecords(dateFrom?: string, dateTo?: string) {
       )
       return res.attendance ?? []
     },
-    enabled: !!user,
+    enabled: Boolean(user?.auth0_user_id),
   })
 }
 
-/** Fetch attendance rows and server-authoritative aggregates for dashboard reporting. */
 export function useAttendanceReport(dateFrom?: string, dateTo?: string) {
   const { apiFetch } = useOrgApi()
   const { user } = useAuth()
@@ -130,12 +107,10 @@ export function useAttendanceReport(dateFrom?: string, dateTo?: string) {
     queryKey: attendanceKeys.report(dateFrom, dateTo),
     queryFn: () =>
       apiFetch<AttendanceReport>(`org-attendance?${attendanceQueryString(dateFrom, dateTo)}`),
-    enabled: !!user,
+    enabled: Boolean(user?.auth0_user_id),
   })
 }
 
-// ── 3. Compliance Summary (via Express + RLS) ────────────────────────────
-/** Fetch the org's BCEA compliance summary. */
 export function useComplianceCheck() {
   const { apiFetch } = useOrgApi()
   const { user } = useAuth()
@@ -143,13 +118,11 @@ export function useComplianceCheck() {
   return useQuery({
     queryKey: complianceKeys.summary(),
     queryFn: () => apiFetch<ComplianceSummary>('compliance'),
-    enabled: !!user,
+    enabled: Boolean(user?.auth0_user_id),
     staleTime: 1000 * 60 * 5,
   })
 }
 
-// ── 4. Sites , Departments & Job Titles (via Express) ───────────────────────
-/** An org_sites row (denormalized for display). */
 export interface SiteRow {
   id: string
   auth0_org_id: string
@@ -162,14 +135,12 @@ export interface SiteRow {
   geo_radius_m: number
 }
 
-/** An org_departments row. */
 export interface DepartmentRow {
   id: string
   auth0_org_id: string
   department_name: string
 }
 
-/** A free-form job title (org_roles), optionally mapped to a base access role. */
 export interface JobRoleRow {
   id: string
   auth0_org_id: string
@@ -185,7 +156,6 @@ export const rolesKeys = {
   all: ['org_roles'] as const,
 }
 
-/** Fetch the org's departments. */
 export function useDepartments() {
   const { apiFetch } = useOrgApi()
   const { user } = useAuth()
@@ -193,12 +163,11 @@ export function useDepartments() {
   return useQuery<DepartmentRow[]>({
     queryKey: departmentsKeys.all,
     queryFn: () => apiFetch('org-departments'),
-    enabled: !!user,
+    enabled: Boolean(user?.auth0_user_id),
     staleTime: 1000 * 60 * 10,
   })
 }
 
-/** Fetch the org's job titles (org_roles). */
 export function useRoles() {
   const { apiFetch } = useOrgApi()
   const { user } = useAuth()
@@ -209,13 +178,11 @@ export function useRoles() {
       const res = await apiFetch<{ roles: JobRoleRow[] }>('org-roles')
       return res.roles ?? []
     },
-    enabled: !!user,
+    enabled: Boolean(user?.auth0_user_id),
     staleTime: 1000 * 60 * 10,
   })
 }
 
-// ── 5. Shifts (standard working hours / schedules, via Express) ───────────
-/** An org_shifts row (a standard working-hours schedule). */
 export interface ShiftRow {
   id: string
   auth0_org_id: string
@@ -230,7 +197,6 @@ export const shiftsKeys = {
   all: ['org_shifts'] as const,
 }
 
-/** Fetch the org's shifts. */
 export function useShifts() {
   const { apiFetch } = useOrgApi()
   const { user } = useAuth()
@@ -241,15 +207,11 @@ export function useShifts() {
       const res = await apiFetch<{ shifts: ShiftRow[] }>('org-shifts')
       return res.shifts ?? []
     },
-    enabled: !!user,
+    enabled: Boolean(user?.auth0_user_id),
     staleTime: 1000 * 60 * 10,
   })
 }
 
-// ── 6. Leave balances (via Express) ─────────────────────────────────────────
-// Matches GET /api/org-leave's response exactly — org_leave_balances rows
-// keyed by (auth0_org_id, auth0_user_id) but returned without those columns.
-/** A member's leave balance for one leave type. */
 export interface LeaveBalanceRow {
   leave_type: string
   balance_days: number
@@ -261,10 +223,6 @@ export const leaveKeys = {
   member: (auth0_user_id: string) => ['org_leave_balance', auth0_user_id] as const,
 }
 
-// Fetch a specific member's leave balances (admin view). Pass the target
-// org_members.auth0_user_id; the caller must hold write:org_leave to read
-// another member's balances.
-/** Fetch a member's leave balances. */
 export function useLeaveBalances(auth0_user_id: string | null | undefined) {
   const { apiFetch } = useOrgApi()
 
@@ -276,7 +234,7 @@ export function useLeaveBalances(auth0_user_id: string | null | undefined) {
       )
       return res.balances ?? []
     },
-    enabled: !!auth0_user_id,
+    enabled: Boolean(auth0_user_id),
     staleTime: 1000 * 60 * 5,
   })
 }

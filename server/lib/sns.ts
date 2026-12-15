@@ -1,9 +1,5 @@
-// Amazon SNS client for server-initiated SMS (invitation links, alerts).
-// Separate credentials from auth0/actions/custom-phone-provider.js — that
-// Action's secrets live only in the Auth0 Dashboard and are not reachable
-// from Express, so this module needs its own AWS_* env vars in .env
-
 import { SNSClient, PublishCommand } from '@aws-sdk/client-sns'
+import { E164_RE } from './phone.js'
 
 let _client: SNSClient | undefined
 
@@ -23,8 +19,14 @@ function client(): SNSClient {
   return _client
 }
 
-/** Send a transactional SMS (e.g. a phone-based invitation link) via Amazon SNS. */
 export async function sendSms(phoneNumber: string, message: string): Promise<void> {
+  if (!E164_RE.test(phoneNumber)) {
+    throw new Error('Recipient phone number must be in E.164 format.')
+  }
+  if (!message.trim()) {
+    throw new Error('SMS message body cannot be empty.')
+  }
+
   const senderId = process.env.AWS_SNS_SENDER_ID
 
   await client().send(

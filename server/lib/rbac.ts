@@ -13,43 +13,24 @@
 /** An `org_members.role` access tier, ordered lowest (`member`) to highest (`owner`) privilege. */
 export type AccessRole = 'owner' | 'admin' | 'manager' | 'member'
 
-export const ACCESS_ROLES: readonly AccessRole[] = ['owner', 'admin', 'manager', 'member']
+const ACCESS_ROLES = new Set<AccessRole>(['owner', 'admin', 'manager', 'member'])
 
-// Higher number = more privilege. Used by `hasRequiredRole`.
-const ROLE_TIERS: Record<AccessRole, number> = {
-  member: 0,
-  manager: 1,
-  admin: 2,
-  owner: 3,
-}
-
-/** True when `role` meets or exceeds the `required` access tier. */
-export function hasRequiredRole(role: string | null | undefined, required: AccessRole): boolean {
-  if (!role || !(role in ROLE_TIERS)) return false
-  return ROLE_TIERS[role as AccessRole] >= ROLE_TIERS[required]
-}
-
-/** Narrowing helper: is the value a valid access tier? */
 export function isAccessRole(value: unknown): value is AccessRole {
-  return typeof value === 'string' && (ACCESS_ROLES as readonly string[]).includes(value)
+  return typeof value === 'string' && ACCESS_ROLES.has(value as AccessRole)
 }
 
-// Documented mapping from the `org_role` enum values down to the four access
-// tiers. This is the single source of truth for that mapping; keep it in sync
-// with the frontend (src/contexts/AuthContext.tsx).
-const JOB_ROLE_TO_TIER: Record<string, AccessRole> = {
-  owner: 'owner',
-  admin: 'admin',
-  manager: 'manager',
-  member: 'member',
-}
-
-/** Resolve a job role (or any incoming role string) to an access tier. */
-export function jobRoleToTier(jobRole: string | null | undefined): AccessRole {
-  // The role is chosen by the inviter when an invitation is sent, so an unknown
-  // or missing role must NOT silently become 'owner'. Default to the least-
-  // privileged tier instead; 'owner' is only ever granted by an explicit role.
+/**
+ * Maps a free-form job role or tier string to a canonical AccessRole.
+ * Unknown or unmapped values safely fall back to 'member' rather than returning undefined.
+ */
+export function jobRoleToTier(jobRole?: string | null): AccessRole {
   if (!jobRole) return 'member'
-  if (isAccessRole(jobRole)) return jobRole
-  return JOB_ROLE_TO_TIER[jobRole]
+  const normalized = jobRole.trim().toLowerCase()
+  if (isAccessRole(normalized)) return normalized
+  if (['org_owner', 'super_admin'].includes(normalized)) return 'owner'
+  if (['org_admin', 'administrator', 'hr_admin'].includes(normalized)) return 'admin'
+  if (['supervisor', 'team_lead', 'site_manager', 'fleet_manager'].includes(normalized)) {
+    return 'manager'
+  }
+  return 'member'
 }

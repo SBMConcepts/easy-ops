@@ -10,6 +10,12 @@ function mgmt(): ManagementClient {
   const clientId = process.env.AUTH0_M2M_CLIENT_ID ?? process.env.AUTH0_CLIENT_ID
   const clientSecret = process.env.AUTH0_M2M_CLIENT_SECRET ?? process.env.AUTH0_CLIENT_SECRET
 
+  if (!process.env.AUTH0_M2M_CLIENT_ID || !process.env.AUTH0_M2M_CLIENT_SECRET) {
+    console.warn(
+      'AUTH0_M2M_CLIENT_ID or AUTH0_M2M_CLIENT_SECRET is not set; falling back to AUTH0_CLIENT_* credentials.'
+    )
+  }
+
   if (!domain || !clientId || !clientSecret) {
     const missing = [
       ...(!domain ? ['AUTH0_DOMAIN'] : []),
@@ -23,7 +29,6 @@ function mgmt(): ManagementClient {
   return _mgmt
 }
 
-/** Minimal shape returned by the Auth0 Management API after creating an organization. */
 export interface Auth0Org {
   id: string
   name?: string
@@ -36,12 +41,6 @@ function unwrap<T>(res: T | { data: T }): T {
     : (res as T)
 }
 
-/**
- * Create an Auth0 organization for a new tenant.
- *
- * `slug` is used as the Auth0 org `name` (must be URL-safe/unique per Auth0's
- * rules) while `displayName` is the human-facing label shown in prompts.
- */
 export async function createAuth0Org(
   displayName: string,
   slug: string,
@@ -59,7 +58,6 @@ export async function createAuth0Org(
   return { id: data.id, name: data.name, display_name: data.display_name }
 }
 
-/** Delete an Auth0 organization created by a provisioning attempt that later failed. */
 export async function deleteAuth0Org(orgId: string): Promise<void> {
   await mgmt().organizations.delete(orgId)
 }
@@ -90,28 +88,11 @@ async function resolveDbConnectionId(): Promise<string> {
   )
 }
 
-/** Connections enabled on every org; Google/SMS are disabled until supported. */
 async function resolveOrgConnectionIds(): Promise<string[]> {
-  const ids = [
-    await resolveDbConnectionId(),
-    // Future: Auth0 rejects is_signup_enabled on non-database connections, so
-    // enableOneOrgConnection must stop sending it for these before re-enabling.
-    // process.env.AUTH0_GOOGLE_CONNECTION_ID?.trim(),
-    // process.env.AUTH0_SMS_CONNECTION_ID?.trim(),
-  ]
+  const ids = [await resolveDbConnectionId()]
   return [...new Set(ids.filter((id): id is string => Boolean(id)))]
 }
 
-/**
- * Enable the configured login connection (database only for now) on an
- * organization so its members can log in and accept invitations.
- *
- * Auth0 orgs start with zero enabled connections. Both
- * `assign_membership_on_login` and `is_signup_enabled` must be true together
- * (Auth0 rejects `is_signup_enabled` alone) because invitation acceptance is
- * itself a signup. Idempotent: also repairs orgs enabled by an earlier
- * version of this function that only set one of the two flags.
- */
 export async function enableOrgConnection(orgId: string): Promise<void> {
   const connectionIds = await resolveOrgConnectionIds()
   const existing = await mgmt().organizations.enabledConnections.list(orgId)
@@ -133,9 +114,6 @@ async function enableOneOrgConnection(
   const current = existing.find((c) => c.connection_id === connectionId)
 
   if (current) {
-    // Already enabled — ensure the signup/membership flags are correct (an org
-    // enabled by an earlier version may have signup disabled, which breaks
-    // invitation acceptance).
     if (!current.assign_membership_on_login || !current.is_signup_enabled) {
       await mgmt().organizations.enabledConnections.update(orgId, connectionId, {
         assign_membership_on_login: true,
@@ -152,7 +130,6 @@ async function enableOneOrgConnection(
   })
 }
 
-/** Return the Auth0 organization role that grants delegated full administration. */
 export function getAuth0OrgAdminRoleId(): string {
   const roleId = process.env.AUTH0_ORG_ADMIN_ROLE_ID?.trim()
   if (!roleId) {
@@ -163,25 +140,34 @@ export function getAuth0OrgAdminRoleId(): string {
   return roleId
 }
 
-/** Map EasyOps access tiers to the Auth0 organization role used for delegation. */
 export function auth0RolesForAccessRole(role: AccessRole): string[] {
   return role === 'owner' || role === 'admin' ? [getAuth0OrgAdminRoleId()] : []
 }
 
-/**
- * Mirror the delegated-admin role only. EasyOps authorization remains based on
- * public.org_members.role, so an Auth0 outage cannot change application access.
- */
+async function memberHasRole(
+  orgId: string,
+  userId: string,
+  targetRoleId: string
+): Promise<boolean> {
+  const perPage = 100
+  for (let page = 0; ; page += 1) {
+    const res = await mgmt().organizations.members.roles.list(orgId, userId, {
+      page,
+      per_page: perPage,
+    })
+    const items = res.data ?? []
+    if (items.some((assigned) => assigned.id === targetRoleId)) return true
+    if (items.length < perPage) return false
+  }
+}
+
 export async function syncAuth0OrgAdminRole(
   orgId: string,
   userId: string,
   role: AccessRole
 ): Promise<void> {
   const adminRoleId = getAuth0OrgAdminRoleId()
-  const assignedRoles = await mgmt().organizations.members.roles.list(orgId, userId, {
-    per_page: 100,
-  })
-  const hasAdminRole = (assignedRoles.data ?? []).some((assigned) => assigned.id === adminRoleId)
+  const hasAdminRole = await memberHasRole(orgId, userId, adminRoleId)
   const needsAdminRole = role === 'owner' || role === 'admin'
 
   if (needsAdminRole && !hasAdminRole) {
@@ -192,7 +178,6 @@ export async function syncAuth0OrgAdminRole(
   }
 }
 
-/** Add a user to an Auth0 organization, optionally assigning organization roles. */
 export async function addOrgMember(
   orgId: string,
   userId: string,
@@ -204,7 +189,6 @@ export async function addOrgMember(
   }
 }
 
-/** Create an Auth0 organization invitation; `sendEmail: false` skips delivery and relies on the returned URL. */
 export async function createOrgInvitationDetails(params: {
   orgId: string
   inviterName: string
@@ -224,7 +208,6 @@ export async function createOrgInvitationDetails(params: {
   return { id: data?.id, url: data?.invitation_url }
 }
 
-/** Create an Auth0 organization invitation and return its invitation id, if any. */
 export async function createOrgInvitation(
   params: Omit<Parameters<typeof createOrgInvitationDetails>[0], 'sendEmail'>
 ): Promise<string | undefined> {

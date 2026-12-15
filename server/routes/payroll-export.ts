@@ -10,17 +10,6 @@ import { supabaseAdmin } from '../lib/supabase-admin.js'
 
 const router = Router()
 
-// Payroll Export Pro API.
-//
-// The pay register is computed by the Supabase Edge Function
-// (supabase/functions/payroll-export) which runs the BCEA-style calc with a
-// service-role client. This Express router is the cookie-authenticated entry
-// point: it enforces permission + the Business (Pro)/Enterprise plan gate, then
-// invokes the function server-to-server with a shared secret (the browser holds
-// no Auth0 token in this app, so it cannot call the function directly). It also
-// exposes the export audit history from payroll_export_runs.
-
-// Plans that unlock payroll export (mirrors the edge function + frontend flag).
 const FULL_PAYROLL_PLANS = new Set(['pro', 'enterprise'])
 
 const EXPORT_FORMATS = ['full', 'sage', 'xero', 'payspace', 'sars_emp201'] as const
@@ -32,7 +21,6 @@ function isExportFormat(value: unknown): value is ExportFormat {
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
-// POST /api/payroll-export/generate — compute a payroll export for a pay period.
 router.post(
   '/api/payroll-export/generate',
   requireAuth,
@@ -46,20 +34,25 @@ router.post(
       format?: unknown
     }
 
-    if (!ISO_DATE.test(String(body.period_start)) || !ISO_DATE.test(String(body.period_end))) {
-      res.status(400).json({ error: 'period_start and period_end (YYYY-MM-DD) are required.' })
+    const periodStart = String(body.period_start ?? '')
+    const periodEnd = String(body.period_end ?? '')
+    if (!ISO_DATE.test(periodStart) || !ISO_DATE.test(periodEnd) || periodStart > periodEnd) {
+      res.status(400).json({
+        error:
+          'period_start and period_end (YYYY-MM-DD) are required with period_start <= period_end.',
+      })
       return
     }
     const format: ExportFormat = isExportFormat(body.format) ? body.format : 'full'
 
-    // Plan gate — payroll export only.
     const { data: org, error: orgErr } = await supabaseAdmin
       .from('organizations')
       .select('plan')
       .eq('auth0_org_id', orgId)
       .maybeSingle()
     if (orgErr) {
-      res.status(500).json({ error: orgErr.message })
+      console.error('POST /api/payroll-export/generate org lookup failed:', orgErr)
+      res.status(500).json({ error: 'Failed to verify organization plan.' })
       return
     }
     if (!org || !FULL_PAYROLL_PLANS.has(String(org.plan))) {
@@ -73,7 +66,7 @@ router.post(
     const fnSecret = process.env.PAYROLL_FN_SECRET
     if (!supabaseUrl || !fnSecret) {
       res.status(500).json({
-        error: 'Payroll function is not configured (SUPABASE_URL / PAYROLL_FN_SECRET).',
+        error: 'Payroll export service is not configured.',
       })
       return
     }
@@ -84,26 +77,26 @@ router.post(
         headers: { 'Content-Type': 'application/json', 'x-payroll-secret': fnSecret },
         body: JSON.stringify({
           org_id: orgId,
-          period_start: String(body.period_start),
-          period_end: String(body.period_end),
+          period_start: periodStart,
+          period_end: periodEnd,
           format,
         }),
       })
       const payload = (await fnRes.json().catch(() => ({}))) as Record<string, unknown>
       if (!fnRes.ok) {
         res.status(fnRes.status).json({
-          error: (payload.error as string) ?? 'Payroll export failed.',
+          error: typeof payload.error === 'string' ? payload.error : 'Payroll export failed.',
         })
         return
       }
       res.json(payload)
     } catch (err) {
-      res.status(502).json({ error: `Payroll function unreachable: ${(err as Error).message}` })
+      console.error('POST /api/payroll-export/generate unreachable:', err)
+      res.status(502).json({ error: 'Payroll export service is currently unreachable.' })
     }
   }
 )
 
-// GET /api/payroll-export/runs[?limit=] — export audit history, newest first.
 router.get(
   '/api/payroll-export/runs',
   requireAuth,
@@ -111,7 +104,8 @@ router.get(
   requirePermission('read:payroll_exports'),
   async (req: AuthedRequest, res: Response) => {
     const orgId = req.orgId!
-    const limit = Math.min(Number(req.query.limit) || 50, 200)
+    const parsedLimit = Number(req.query.limit)
+    const limit = Number.isFinite(parsedLimit) && parsedLimit > 0 ? Math.min(parsedLimit, 200) : 50
 
     const { data, error } = await supabaseAdmin
       .from('payroll_export_runs')
@@ -121,7 +115,8 @@ router.get(
       .limit(limit)
 
     if (error) {
-      res.status(500).json({ error: error.message })
+      console.error('GET /api/payroll-export/runs failed:', error)
+      res.status(500).json({ error: 'Failed to load payroll export history.' })
       return
     }
     res.json({ runs: data ?? [] })

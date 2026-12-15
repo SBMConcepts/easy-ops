@@ -1,36 +1,16 @@
-// Payroll Export Pro — generation edge function.
-//
-// Responsibilities (generation ONLY; export history reads live in the Express
-// router server/routes/payroll-export.ts):
-//   1. Authenticate the caller. The browser holds no Auth0 token in this app, so
-//      the primary caller is the Express proxy presenting a shared secret plus a
-//      trusted org_id. A direct Auth0 Bearer call is supported as a fallback.
-//   2. Enforce the "payroll export" plan gate (pro | enterprise) server-side,
-//      mirroring the frontend feature flag.
-//   3. Build a BCEA-style pay register for a pay period from org_attendance
-//      (daily aggregate) joined to org_members pay attributes:
-//        * Overtime at 1.5x (from the attendance `overtime` column).
-//        * Sunday hours earn a +1x premium (2x effective), derived from the
-//          attendance `date` day-of-week. Public holidays are not modelled.
-//        * PAYE + UIF are ESTIMATES (annualised SARS 2024/25 brackets + primary
-//          rebate; UIF 1% capped at the monthly remuneration ceiling).
-//   4. Emit five best-effort export layouts (Full CSV, Sage, Xero, PaySpace,
-//      SARS EMP201) and persist one payroll_export_runs audit row.
-
 import { createClient } from '@supabase/supabase-js'
 import { corsHeaders } from '../_shared/cors.ts'
 import { verifyAuth0 } from '../_shared/auth0.ts'
 
-// Plans that unlock payroll export. Mirrors src/lib/feature-flags.ts and the
-// Express plan gate (server/routes/payroll-export.ts).
 const FULL_PAYROLL_PLANS = new Set(['pro', 'enterprise'])
 
 // SA statutory constants (2024/25 tax year) — used for estimates only.
 const OVERTIME_MULTIPLIER = 1.5
 const SUNDAY_PREMIUM_MULTIPLIER = 1 // extra on top of ordinary => 2x effective
 const UIF_RATE = 0.01
-const UIF_MONTHLY_CEILING = 17712 // max remuneration for UIF (=> R177.12 cap)
-const PRIMARY_REBATE = 17235 // annual primary rebate
+const UIF_MONTHLY_CEILING = 17712
+const PRIMARY_REBATE = 17235
+const FORMULA_PREFIX_RE = /^[=+\-@\t\r]/
 
 type ExportFormat = 'full' | 'sage' | 'xero' | 'payspace' | 'sars_emp201'
 const EXPORT_FORMATS: ExportFormat[] = ['full', 'sage', 'xero', 'payspace', 'sars_emp201']
@@ -72,7 +52,15 @@ function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100
 }
 
-// SARS 2024/25 annual PAYE, before rebates.
+function periodsPerYear(periodStart: string, periodEnd: string): number {
+  const startMs = Date.parse(`${periodStart}T00:00:00Z`)
+  const endMs = Date.parse(`${periodEnd}T00:00:00Z`)
+  const days = Math.max(1, Math.floor((endMs - startMs) / 86_400_000) + 1)
+  if (days <= 8) return 52
+  if (days <= 16) return 26
+  return 12
+}
+
 function annualTaxBeforeRebate(annual: number): number {
   if (annual <= 237100) return annual * 0.18
   if (annual <= 370500) return 42678 + (annual - 237100) * 0.26
@@ -83,25 +71,27 @@ function annualTaxBeforeRebate(annual: number): number {
   return 644489 + (annual - 1817000) * 0.45
 }
 
-// Monthly PAYE estimate from a single pay-period gross (annualised x12).
-function estimateMonthlyPaye(gross: number): number {
-  const annual = gross * 12
+function estimatePeriodPaye(gross: number, annualFactor: number): number {
+  const annual = gross * annualFactor
   const annualTax = Math.max(0, annualTaxBeforeRebate(annual) - PRIMARY_REBATE)
-  return round2(annualTax / 12)
+  return round2(annualTax / annualFactor)
 }
 
-function estimateUif(gross: number): number {
-  return round2(Math.min(gross, UIF_MONTHLY_CEILING) * UIF_RATE)
+function estimatePeriodUif(gross: number, annualFactor: number): number {
+  const monthlyCeilingForPeriod = (UIF_MONTHLY_CEILING * 12) / annualFactor
+  return round2(Math.min(gross, monthlyCeilingForPeriod) * UIF_RATE)
 }
 
 function isSunday(iso: string): boolean {
   return new Date(iso + 'T00:00:00Z').getUTCDay() === 0
 }
 
-// ── CSV helpers ─────────────────────────────────────────────────────────────
 function csvCell(value: string | number | null | undefined): string {
-  const s = value === null || value === undefined ? '' : String(value)
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+  let s = value === null || value === undefined ? '' : String(value)
+  if (FORMULA_PREFIX_RE.test(s)) {
+    s = `'${s}`
+  }
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
 function toCsv(headers: string[], rows: (string | number | null)[][]): string {
@@ -110,11 +100,11 @@ function toCsv(headers: string[], rows: (string | number | null)[][]): string {
   return lines.join('\r\n')
 }
 
-// ── Register computation ────────────────────────────────────────────────────
 function buildRegister(
   members: MemberRow[],
   attendance: AttendanceRow[],
-  names: Record<string, string>
+  names: Record<string, string>,
+  annualFactor: number
 ): RegisterLine[] {
   const byMember = new Map<string, MemberRow>()
   for (const m of members) byMember.set(m.auth0_user_id, m)
@@ -134,7 +124,6 @@ function buildRegister(
   const lines: RegisterLine[] = []
   for (const [userId, hours] of agg) {
     const member = byMember.get(userId)
-    // Only pay members we have an active pay record for.
     if (!member) continue
     const rate = Number(member.hourly_rate ?? 0)
 
@@ -142,8 +131,8 @@ function buildRegister(
     const overtimePay = round2(hours.overtime * rate * OVERTIME_MULTIPLIER)
     const sundayPay = round2(hours.sunday * rate * SUNDAY_PREMIUM_MULTIPLIER)
     const gross = round2(ordinaryPay + overtimePay + sundayPay)
-    const paye = estimateMonthlyPaye(gross)
-    const uif = estimateUif(gross)
+    const paye = estimatePeriodPaye(gross, annualFactor)
+    const uif = estimatePeriodUif(gross, annualFactor)
     const net = round2(gross - paye - uif)
 
     lines.push({
@@ -169,10 +158,10 @@ function buildRegister(
   return lines
 }
 
-// ── Export layouts (best-effort standard templates) ─────────────────────────
 function buildFormats(
   register: RegisterLine[],
-  period: { start: string; end: string }
+  period: { start: string; end: string },
+  annualFactor: number
 ): Record<ExportFormat, string> {
   const full = toCsv(
     [
@@ -187,9 +176,9 @@ function buildFormats(
       'Overtime Pay',
       'Sunday Pay',
       'Gross Pay',
-      'PAYE',
-      'UIF',
-      'Net Pay',
+      'Estimated PAYE',
+      'Estimated UIF',
+      'Estimated Net Pay',
     ],
     register.map((r) => [
       r.employee_code,
@@ -209,7 +198,6 @@ function buildFormats(
     ])
   )
 
-  // Sage Pastel Payroll — generic component import layout.
   const sage = toCsv(
     [
       'Employee Code',
@@ -217,9 +205,9 @@ function buildFormats(
       'Basic Pay',
       'Overtime Pay',
       'Sunday Pay',
-      'PAYE',
-      'UIF',
-      'Net Pay',
+      'Estimated PAYE',
+      'Estimated UIF',
+      'Estimated Net Pay',
     ],
     register.map((r) => [
       r.employee_code,
@@ -233,9 +221,8 @@ function buildFormats(
     ])
   )
 
-  // Xero Payroll — earnings/summary lines.
   const xero = toCsv(
-    ['Employee', 'Earnings Rate', 'Ordinary Hours', 'Overtime Hours', 'Gross', 'Net'],
+    ['Employee', 'Earnings Rate', 'Ordinary Hours', 'Overtime Hours', 'Gross', 'Estimated Net'],
     register.map((r) => [
       r.name,
       'Ordinary Time',
@@ -246,7 +233,6 @@ function buildFormats(
     ])
   )
 
-  // PaySpace — bulk earnings import.
   const payspace = toCsv(
     [
       'Employee Number',
@@ -254,9 +240,9 @@ function buildFormats(
       'Ordinary Hours',
       'Overtime Hours',
       'Gross Earnings',
-      'PAYE',
-      'UIF',
-      'Net Pay',
+      'Estimated PAYE',
+      'Estimated UIF',
+      'Estimated Net Pay',
     ],
     register.map((r) => [
       r.employee_code,
@@ -270,13 +256,11 @@ function buildFormats(
     ])
   )
 
-  // SARS EMP201 — monthly employer declaration summary (org-level totals).
   const payeTotal = round2(register.reduce((s, r) => s + r.paye, 0))
   const uifEmployee = round2(register.reduce((s, r) => s + r.uif, 0))
   const grossTotal = round2(register.reduce((s, r) => s + r.gross, 0))
-  const uifTotal = round2(uifEmployee * 2) // employee + employer 1% each
-  // SDL (1% of payroll) applies only when annual payroll > R500k — estimated.
-  const sdl = grossTotal * 12 > 500000 ? round2(grossTotal * 0.01) : 0
+  const uifTotal = round2(uifEmployee * 2)
+  const sdl = grossTotal * annualFactor > 500000 ? round2(grossTotal * 0.01) : 0
   const totalLiability = round2(payeTotal + uifTotal + sdl)
   const emp201 = toCsv(
     ['Field', 'Value'],
@@ -284,10 +268,10 @@ function buildFormats(
       ['Period Start', period.start],
       ['Period End', period.end],
       ['Number of Employees', register.length],
-      ['PAYE', payeTotal.toFixed(2)],
-      ['UIF (employer + employee)', uifTotal.toFixed(2)],
-      ['SDL', sdl.toFixed(2)],
-      ['Total Liability', totalLiability.toFixed(2)],
+      ['Estimated PAYE', payeTotal.toFixed(2)],
+      ['Estimated UIF (employer + employee)', uifTotal.toFixed(2)],
+      ['Estimated SDL', sdl.toFixed(2)],
+      ['Estimated Total Liability', totalLiability.toFixed(2)],
     ]
   )
 
@@ -305,7 +289,6 @@ Deno.serve(async (req: Request) => {
     })
   }
 
-  // 1. Authenticate — shared secret (Express proxy) or Auth0 Bearer fallback.
   const body = (await req.json().catch(() => ({}))) as {
     org_id?: string
     period_start?: string
@@ -315,11 +298,9 @@ Deno.serve(async (req: Request) => {
 
   const sharedSecret = Deno.env.get('PAYROLL_FN_SECRET')
   const presentedSecret = req.headers.get('x-payroll-secret')
-  const trustedBySecret = !!sharedSecret && presentedSecret === sharedSecret
+  const trustedBySecret = Boolean(sharedSecret) && presentedSecret === sharedSecret
 
   let orgId: string | undefined
-  // generated_by is a real FK to org_members(auth0_user_id, auth0_org_id); null means
-  // an automated/trusted-caller run with no specific acting member.
   let generatedBy: string | null = null
   if (trustedBySecret) {
     orgId = typeof body.org_id === 'string' && body.org_id ? body.org_id : undefined
@@ -327,7 +308,7 @@ Deno.serve(async (req: Request) => {
     let claims: Awaited<ReturnType<typeof verifyAuth0>>
     try {
       claims = await verifyAuth0(req)
-    } catch (_err) {
+    } catch {
       return new Response(JSON.stringify({ error: 'Unauthorized.' }), {
         status: 401,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -346,9 +327,16 @@ Deno.serve(async (req: Request) => {
 
   const periodStart = typeof body.period_start === 'string' ? body.period_start : ''
   const periodEnd = typeof body.period_end === 'string' ? body.period_end : ''
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(periodStart) || !/^\d{4}-\d{2}-\d{2}$/.test(periodEnd)) {
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(periodStart) ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(periodEnd) ||
+    periodStart > periodEnd
+  ) {
     return new Response(
-      JSON.stringify({ error: 'period_start and period_end (YYYY-MM-DD) are required.' }),
+      JSON.stringify({
+        error:
+          'period_start and period_end (YYYY-MM-DD) are required with period_start <= period_end.',
+      }),
       { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     )
   }
@@ -356,20 +344,25 @@ Deno.serve(async (req: Request) => {
     ? (body.format as ExportFormat)
     : 'full'
 
-  const supabase = createClient(
-    Deno.env.get('SUPABASE_URL')!,
-    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
-    { auth: { persistSession: false } }
-  )
+  const supabaseUrl = Deno.env.get('SUPABASE_URL')
+  const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+  if (!supabaseUrl || !serviceRoleKey) {
+    return new Response(JSON.stringify({ error: 'Database configuration missing.' }), {
+      status: 500,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    })
+  }
 
-  // 2. Plan gate.
+  const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } })
+
   const { data: org, error: orgErr } = await supabase
     .from('organizations')
     .select('plan')
     .eq('auth0_org_id', orgId)
     .maybeSingle()
   if (orgErr) {
-    return new Response(JSON.stringify({ error: orgErr.message }), {
+    console.error('payroll-export org lookup failed:', orgErr)
+    return new Response(JSON.stringify({ error: 'Failed to verify organization plan.' }), {
       status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     })
@@ -381,14 +374,14 @@ Deno.serve(async (req: Request) => {
     )
   }
 
-  // 3. Load pay attributes, names, and attendance for the period.
   const { data: memberData, error: mErr } = await supabase
     .from('org_members')
     .select('auth0_user_id, hourly_rate, tax_number, employee_code, employment_type')
     .eq('auth0_org_id', orgId)
     .eq('status', 'active')
   if (mErr) {
-    return new Response(JSON.stringify({ error: mErr.message }), {
+    console.error('payroll-export members lookup failed:', mErr)
+    return new Response(JSON.stringify({ error: 'Failed to load active members.' }), {
       status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     })
@@ -399,7 +392,8 @@ Deno.serve(async (req: Request) => {
     .select('auth0_user_id, full_name')
     .eq('auth0_org_id', orgId)
   if (uErr) {
-    return new Response(JSON.stringify({ error: uErr.message }), {
+    console.error('payroll-export users lookup failed:', uErr)
+    return new Response(JSON.stringify({ error: 'Failed to load user names.' }), {
       status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     })
@@ -412,7 +406,8 @@ Deno.serve(async (req: Request) => {
     .gte('date', periodStart)
     .lte('date', periodEnd)
   if (aErr) {
-    return new Response(JSON.stringify({ error: aErr.message }), {
+    console.error('payroll-export attendance lookup failed:', aErr)
+    return new Response(JSON.stringify({ error: 'Failed to load attendance records.' }), {
       status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     })
@@ -423,12 +418,14 @@ Deno.serve(async (req: Request) => {
     names[u.auth0_user_id] = u.full_name ?? 'Unknown'
   }
 
+  const annualFactor = periodsPerYear(periodStart, periodEnd)
   const register = buildRegister(
     (memberData ?? []) as MemberRow[],
     (attData ?? []) as AttendanceRow[],
-    names
+    names,
+    annualFactor
   )
-  const formats = buildFormats(register, { start: periodStart, end: periodEnd })
+  const formats = buildFormats(register, { start: periodStart, end: periodEnd }, annualFactor)
 
   const summary = {
     employee_count: register.length,
@@ -440,9 +437,6 @@ Deno.serve(async (req: Request) => {
     sunday_hours: round2(register.reduce((s, r) => s + r.sunday_hours, 0)),
   }
 
-  // 4. Persist an audit run (best-effort; export still returns if this fails).
-  // payroll_export_runs.format is the payroll_export_format enum
-  // (csv|xlsx|sage|pastel|xero|custom); map the app layout selector onto it.
   const DB_FORMAT: Record<ExportFormat, 'csv' | 'sage' | 'xero' | 'custom'> = {
     full: 'csv',
     sage: 'sage',
@@ -450,7 +444,8 @@ Deno.serve(async (req: Request) => {
     payspace: 'custom',
     sars_emp201: 'custom',
   }
-  await supabase.from('payroll_export_runs').insert({
+
+  const { error: auditErr } = await supabase.from('payroll_export_runs').insert({
     auth0_org_id: orgId,
     period_start: periodStart,
     period_end: periodEnd,
@@ -462,6 +457,9 @@ Deno.serve(async (req: Request) => {
     net_total: summary.net_total,
     generated_by: generatedBy,
   })
+  if (auditErr) {
+    console.error('payroll-export audit run insert failed:', auditErr)
+  }
 
   return new Response(
     JSON.stringify({
@@ -469,6 +467,7 @@ Deno.serve(async (req: Request) => {
       summary,
       register,
       formats,
+      audit_recorded: !auditErr,
     }),
     { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
   )

@@ -66,7 +66,7 @@ function isWithinPolygon(latitude: number, longitude: number, polygon: unknown):
     const [latI, lngI] = polygon[i]
     const [latJ, lngJ] = polygon[j]
     const intersects =
-      (lngI > longitude) !== (lngJ > longitude) &&
+      lngI > longitude !== lngJ > longitude &&
       latitude < ((latJ - latI) * (longitude - lngI)) / (lngJ - lngI) + latI
     if (intersects) inside = !inside
   }
@@ -83,8 +83,7 @@ function isInsideCampusZone(latitude: number, longitude: number, zone: CampusZon
   const deltaLat = lat2 - lat1
   const deltaLng = radians(zone.center_lng - longitude)
   const a =
-    Math.sin(deltaLat / 2) ** 2 +
-    Math.cos(lat1) * Math.cos(lat2) * Math.sin(deltaLng / 2) ** 2
+    Math.sin(deltaLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(deltaLng / 2) ** 2
   const distanceMeters = 6_371_000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
   return distanceMeters <= zone.radius_meters
 }
@@ -118,21 +117,17 @@ export function createGetOrgAttendanceHandler(supabase: typeof supabaseAdmin = s
         .eq('status', 'active'),
     ])
     if (error) {
-      res.status(500).json({ error: error.message })
+      console.error('GET /api/org-attendance query failed:', error)
+      res.status(500).json({ error: 'Failed to load attendance records.' })
       return
     }
     if (membersError) {
-      res.status(500).json({ error: membersError.message })
+      console.error('GET /api/org-attendance member count failed:', membersError)
+      res.status(500).json({ error: 'Failed to load organization member count.' })
       return
     }
 
     const rows = data ?? []
-
-    // org_attendance stores only raw references (auth0_user_id, department_id,
-    // site_id). Resolve those to human-readable identities so the client never
-    // has to display an Auth0 sub or a UUID. The attendance user is the same
-    // auth0_user_id that keys org_members / user_credentials; the person's
-    // first/last name lives on the users row for that sub.
     const authUserIds = [
       ...new Set(
         rows
@@ -152,7 +147,8 @@ export function createGetOrgAttendanceHandler(supabase: typeof supabaseAdmin = s
         .eq('auth0_org_id', req.orgId!)
         .in('auth0_user_id', authUserIds)
       if (usersErr) {
-        res.status(500).json({ error: usersErr.message })
+        console.error('GET /api/org-attendance members lookup failed:', usersErr)
+        res.status(500).json({ error: 'Failed to load member details.' })
         return
       }
       for (const u of users ?? []) usersBySub.set(u.auth0_user_id, u)
@@ -164,7 +160,8 @@ export function createGetOrgAttendanceHandler(supabase: typeof supabaseAdmin = s
     ])
     const lookupErr = deptsRes.error ?? sitesRes.error
     if (lookupErr) {
-      res.status(500).json({ error: lookupErr.message })
+      console.error('GET /api/org-attendance lookups failed:', lookupErr)
+      res.status(500).json({ error: 'Failed to load department or site metadata.' })
       return
     }
     const deptById = new Map((deptsRes.data ?? []).map((d) => [d.id, d.department_name]))
@@ -213,8 +210,6 @@ router.get(
 export function createPostOrgAttendanceHandler(supabase: typeof supabaseAdmin = supabaseAdmin) {
   return async (req: AuthedRequest, res: Response): Promise<void> => {
     const body = (req.body ?? {}) as {
-      auth0_org_id?: string
-      auth0_user_id?: string
       date?: string
       latitude?: number
       longitude?: number
@@ -230,22 +225,23 @@ export function createPostOrgAttendanceHandler(supabase: typeof supabaseAdmin = 
       return
     }
 
-    // Inherit the member's assigned department & site so the attendance record
-    // captures where they checked in. Resolved server-side from the membership,
-    // never trusted from the request body. department_id is NOT NULL on
-    // org_attendance, so a member with no department assigned cannot check in.
     const { data: membership, error: membershipError } = await supabase
       .from('org_members')
-      .select('department_id, site_id, job_role_id')
+      .select('department_id, site_id, job_role_id, status')
       .eq('auth0_org_id', req.orgId!)
       .eq('auth0_user_id', req.auth?.sub ?? '')
       .maybeSingle()
 
     if (membershipError) {
-      res.status(500).json({ error: membershipError.message })
+      console.error('POST /api/org-attendance membership lookup failed:', membershipError)
+      res.status(500).json({ error: 'Failed to verify membership.' })
       return
     }
-    if (!membership?.department_id) {
+    if (!membership || membership.status !== 'active') {
+      res.status(403).json({ error: 'Active organization membership is required to check in.' })
+      return
+    }
+    if (!membership.department_id) {
       res.status(400).json({
         error: 'You must have an assigned department before you can check in. Contact an admin.',
       })
@@ -259,6 +255,7 @@ export function createPostOrgAttendanceHandler(supabase: typeof supabaseAdmin = 
       .eq('is_active', true)
       .order('zone_name')
     if (zonesError) {
+      console.error('POST /api/org-attendance campus zones failed:', zonesError)
       res.status(500).json({ error: 'Campus zones could not be verified.' })
       return
     }
@@ -295,8 +292,12 @@ export function createPostOrgAttendanceHandler(supabase: typeof supabaseAdmin = 
         .from('school_campus_zone_role_access')
         .select('zone_id, job_role_id')
         .eq('auth0_org_id', req.orgId!)
-        .in('zone_id', matchingZones.map((zone) => zone.id))
+        .in(
+          'zone_id',
+          matchingZones.map((zone) => zone.id)
+        )
       if (roleAccessError) {
+        console.error('POST /api/org-attendance role access failed:', roleAccessError)
         res.status(500).json({ error: 'Campus zone role access could not be verified.' })
         return
       }
@@ -309,10 +310,15 @@ export function createPostOrgAttendanceHandler(supabase: typeof supabaseAdmin = 
       }
       const allowedZone = matchingZones.find((zone) => {
         const allowedRoles = roleIdsByZone.get(zone.id) ?? []
-        return allowedRoles.length === 0 || (!!membership.job_role_id && allowedRoles.includes(membership.job_role_id))
+        return (
+          allowedRoles.length === 0 ||
+          (!!membership.job_role_id && allowedRoles.includes(membership.job_role_id))
+        )
       })
       if (!allowedZone) {
-        res.status(403).json({ error: 'Your job role is not permitted to check in at this campus zone.' })
+        res
+          .status(403)
+          .json({ error: 'Your job role is not permitted to check in at this campus zone.' })
         return
       }
       schoolCampusZoneId = allowedZone.id
@@ -340,7 +346,8 @@ export function createPostOrgAttendanceHandler(supabase: typeof supabaseAdmin = 
       )
       .single()
     if (error) {
-      res.status(500).json({ error: error.message })
+      console.error('POST /api/org-attendance upsert failed:', error)
+      res.status(500).json({ error: 'Failed to save attendance record.' })
       return
     }
     res.status(201).json(data)

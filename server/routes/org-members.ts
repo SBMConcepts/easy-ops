@@ -7,11 +7,26 @@ import {
   type AuthedRequest,
 } from '../lib/auth-middleware.js'
 import { supabaseAdmin } from '../lib/supabase-admin.js'
-import { isAccessRole } from '../lib/rbac.js'
+import { isAccessRole, type AccessRole } from '../lib/rbac.js'
 import { getAuth0OrgAdminRoleId, syncAuth0OrgAdminRole } from '../lib/auth0-admin.js'
 import type { Database, TablesUpdate } from '../types/supabase.js'
 
 const router = Router()
+
+const EMPLOYMENT_TYPES = [
+  'permanent',
+  'contract',
+  'part_time',
+  'temporary',
+  'shift_worker',
+] as const
+
+function getCallerRole(req: AuthedRequest): AccessRole | undefined {
+  const candidate =
+    (req as AuthedRequest & { memberRole?: unknown; auth?: { role?: unknown } }).memberRole ??
+    req.auth?.role
+  return isAccessRole(candidate) ? candidate : undefined
+}
 
 router.get(
   '/api/org-members',
@@ -19,9 +34,6 @@ router.get(
   requireOrg,
   requirePermission('read:org_members'),
   async (req: AuthedRequest, res: Response) => {
-    // org_members carries the membership + operational assignment; identity
-    // fields email/avatar_url live only on `users` (keyed by auth0_user_id) and
-    // must be joined in separately.
     const { data: memberRows, error } = await supabaseAdmin
       .from('org_members')
       .select(
@@ -31,16 +43,14 @@ router.get(
       .order('joined_at', { ascending: true })
 
     if (error) {
-      res.status(500).json({ error: error.message })
+      console.error('GET /api/org-members failed:', error)
+      res.status(500).json({ error: 'Failed to load organization members.' })
       return
     }
 
     const rows = memberRows ?? []
     const authUserIds = [...new Set(rows.map((m) => m.auth0_user_id))]
 
-    // Resolve assignment labels (department / site / job title / shift) for
-    // display. These are small per-org lookup tables, so fetch each once and
-    // map by id.
     const [deptsRes, sitesRes, rolesRes, shiftsRes, usersRes] = await Promise.all([
       supabaseAdmin
         .from('org_departments')
@@ -57,12 +67,15 @@ router.get(
             .in('auth0_user_id', authUserIds)
         : Promise.resolve({ data: [], error: null }),
     ])
+
     const firstErr =
       deptsRes.error ?? sitesRes.error ?? rolesRes.error ?? shiftsRes.error ?? usersRes.error
     if (firstErr) {
-      res.status(500).json({ error: firstErr.message })
+      console.error('GET /api/org-members lookup failed:', firstErr)
+      res.status(500).json({ error: 'Failed to load member assignment metadata.' })
       return
     }
+
     const deptById = new Map((deptsRes.data ?? []).map((d) => [d.id, d.department_name]))
     const siteById = new Map((sitesRes.data ?? []).map((s) => [s.id, s.site_name]))
     const roleById = new Map((rolesRes.data ?? []).map((r) => [r.id, r.name]))
@@ -74,9 +87,6 @@ router.get(
       ])
     )
 
-    // Manager label resolves via the manager's own membership row -> their
-    // full name. manager_id is the manager's auth0_user_id (managers are org
-    // members too), so key this map the same way.
     const managerNameById = new Map<string, string>()
     for (const m of rows) managerNameById.set(m.auth0_user_id, m.full_name)
 
@@ -108,7 +118,6 @@ router.get(
         shift_name: m.shift_id ? (shiftById.get(m.shift_id) ?? null) : null,
         manager_id: m.manager_id,
         manager_name: m.manager_id ? (managerNameById.get(m.manager_id) ?? null) : null,
-        // Legacy identity handle + nested object retained for older callers.
         user_id: m.auth0_user_id,
         users: {
           id: m.id,
@@ -147,45 +156,48 @@ router.post(
       hourly_rate?: number | null
       tax_number?: string | null
     }
-    const targetSub = typeof body.auth0_user_id === 'string' ? body.auth0_user_id : ''
+
+    const targetSub = typeof body.auth0_user_id === 'string' ? body.auth0_user_id.trim() : ''
     if (!targetSub) {
       res.status(400).json({ error: 'auth0_user_id is required.' })
       return
     }
+
     if (body.role !== undefined && !isAccessRole(body.role)) {
       res.status(400).json({ error: 'role must be a valid access role.' })
       return
     }
+
+    const callerRole = getCallerRole(req)
+    if (body.role === 'owner' && callerRole !== 'owner') {
+      res.status(403).json({ error: 'Only an organization owner can assign the owner role.' })
+      return
+    }
+
     if (body.role !== undefined) {
       try {
         getAuth0OrgAdminRoleId()
-      } catch (err) {
-        const message =
-          err instanceof Error ? err.message : 'Auth0 organization admin role is unavailable.'
-        res.status(503).json({ error: message })
+      } catch {
+        res.status(503).json({ error: 'Auth0 organization admin role is unavailable.' })
         return
       }
     }
 
-    const EMPLOYMENT_TYPES = ['permanent', 'contract', 'part_time', 'temporary', 'shift_worker']
     if (
       body.employment_type !== undefined &&
       body.employment_type !== null &&
-      !EMPLOYMENT_TYPES.includes(body.employment_type)
+      !EMPLOYMENT_TYPES.includes(body.employment_type as (typeof EMPLOYMENT_TYPES)[number])
     ) {
       res.status(400).json({ error: 'employment_type is not a valid value.' })
       return
     }
 
-    // The member is identified by their Auth0 subject (auth0_user_id), which is
-    // the key of org_members. Confirm the membership exists in this org and is
-    // not the caller themselves before updating.
     const { data: targetUser } = await supabaseAdmin
       .from('org_members')
-      .select('auth0_user_id, auth0_org_id')
+      .select('auth0_user_id, auth0_org_id, role, status')
       .eq('auth0_user_id', targetSub)
       .eq('auth0_org_id', req.orgId!)
-      .neq('auth0_user_id', req.auth?.sub || '') // ensure the user is not trying to edit themselves
+      .neq('auth0_user_id', req.auth?.sub || '')
       .maybeSingle()
 
     if (!targetUser) {
@@ -193,9 +205,11 @@ router.post(
       return
     }
 
-    // Build the update from the provided fields only. Department/site/job-title
-    // references must belong to this org before they can be assigned; a null
-    // value clears the assignment.
+    if (targetUser.role === 'owner' && callerRole !== 'owner') {
+      res.status(403).json({ error: 'Only an organization owner can modify an owner membership.' })
+      return
+    }
+
     const update: TablesUpdate<'org_members'> = {}
     if (body.role !== undefined) update.role = body.role
     if (typeof body.full_name === 'string') update.full_name = body.full_name
@@ -203,7 +217,16 @@ router.post(
     if (typeof body.last_name === 'string') update.last_name = body.last_name
     if ('hourly_rate' in body) {
       const rate = body.hourly_rate
-      update.hourly_rate = rate === null || rate === undefined ? null : Number(rate)
+      if (rate === null || rate === undefined) {
+        update.hourly_rate = null
+      } else {
+        const parsed = Number(rate)
+        if (!Number.isFinite(parsed) || parsed < 0) {
+          res.status(400).json({ error: 'hourly_rate must be a non-negative number.' })
+          return
+        }
+        update.hourly_rate = parsed
+      }
     }
     if ('tax_number' in body) {
       const tn = typeof body.tax_number === 'string' ? body.tax_number.trim() : ''
@@ -261,20 +284,21 @@ router.post(
     }
     if ('manager_id' in body) {
       if (body.manager_id) {
-        // manager_id is the manager's auth0_user_id: they must be an existing
-        // membership in this org and cannot be the member themselves.
         if (body.manager_id === targetSub) {
           res.status(400).json({ error: 'A member cannot be their own manager.' })
           return
         }
         const { data: managerRow } = await supabaseAdmin
           .from('org_members')
-          .select('auth0_user_id')
+          .select('auth0_user_id, status')
           .eq('auth0_org_id', req.orgId!)
           .eq('auth0_user_id', body.manager_id)
+          .eq('status', 'active')
           .maybeSingle()
         if (!managerRow) {
-          res.status(400).json({ error: 'manager_id does not belong to this organization.' })
+          res
+            .status(400)
+            .json({ error: 'manager_id must be an active member of this organization.' })
           return
         }
       }
@@ -301,13 +325,15 @@ router.post(
         res.status(409).json({ error: 'That employee code is already in use.' })
         return
       }
-      res.status(500).json({ error: error.message })
+      console.error('POST /api/org-members update failed:', error)
+      res.status(500).json({ error: 'Failed to update organization member.' })
       return
     }
     if (!data) {
       res.status(404).json({ error: 'Membership not found in this organization.' })
       return
     }
+
     if (body.role !== undefined) {
       try {
         await syncAuth0OrgAdminRole(req.orgId!, targetSub, data.role)
@@ -320,6 +346,7 @@ router.post(
         return
       }
     }
+
     res.json({
       id: data.id,
       role: data.role,
@@ -348,16 +375,62 @@ router.delete(
   requireOrg,
   requirePermission('delete:org_members'),
   async (req: AuthedRequest, res: Response) => {
+    const memberId = String(req.params.id || '').trim()
+    if (!memberId) {
+      res.status(400).json({ error: 'Member id is required.' })
+      return
+    }
+
+    const { data: existing, error: fetchErr } = await supabaseAdmin
+      .from('org_members')
+      .select('id, auth0_user_id, role')
+      .eq('auth0_org_id', req.orgId!)
+      .eq('id', memberId)
+      .maybeSingle()
+
+    if (fetchErr) {
+      console.error('DELETE /api/org-members lookup failed:', fetchErr)
+      res.status(500).json({ error: 'Failed to look up organization member.' })
+      return
+    }
+    if (!existing) {
+      res.status(404).json({ error: 'Membership not found in this organization.' })
+      return
+    }
+    if (existing.auth0_user_id === req.auth?.sub) {
+      res.status(400).json({ error: 'You cannot remove your own membership.' })
+      return
+    }
+
+    if (existing.role === 'owner') {
+      const { count, error: countErr } = await supabaseAdmin
+        .from('org_members')
+        .select('id', { count: 'exact', head: true })
+        .eq('auth0_org_id', req.orgId!)
+        .eq('role', 'owner')
+      if (countErr) {
+        console.error('DELETE /api/org-members owner count failed:', countErr)
+        res.status(500).json({ error: 'Failed to validate organization owners.' })
+        return
+      }
+      if ((count ?? 0) <= 1) {
+        res.status(409).json({ error: 'Cannot remove the last owner of an organization.' })
+        return
+      }
+    }
+
     const { error } = await supabaseAdmin
       .from('org_members')
       .delete()
       .eq('auth0_org_id', req.orgId!)
-      .eq('id', String(req.params.id))
+      .eq('id', memberId)
 
     if (error) {
-      res.status(500).json({ error: error.message })
+      console.error('DELETE /api/org-members delete failed:', error)
+      res.status(500).json({ error: 'Failed to remove organization member.' })
       return
     }
+
     res.status(204).end()
   }
 )

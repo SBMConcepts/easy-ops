@@ -1,10 +1,10 @@
 import React from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth, useAuthRole, type OrgRole } from '../contexts/AuthContext'
+import { DashboardLoader } from '../pages/dashboard/DashboardLoader'
 
 interface ProtectedRouteProps {
   children: React.ReactNode
-  // Access-tier gate: caller's role (owner|admin|manager|member) must be listed.
   allowedRoles?: OrgRole[]
 }
 
@@ -17,29 +17,20 @@ const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
   const onboardingPath = '/app/onboarding'
   const appPath = '/app'
 
-  if (isLoading) return null
+  if (isLoading) return <DashboardLoader />
 
-  if (!isAuthenticated) {
-    return <Navigate to={loginPath} replace state={{ from: location }} />
-  }
-
-  // Organization gate: an authenticated user with no organization context
-  // cannot access org-scoped views. This is the Express/SPA equivalent of the
-  // former Next.js edge middleware that redirected sessions lacking an org
-  // claim away from protected routes.
-  if (!organization?.auth0_org_id) {
+  if (!isAuthenticated || !user || !organization?.auth0_org_id) {
     return <Navigate to={loginPath} replace state={{ from: location }} />
   }
 
   const needsOnboarding =
-    isAdmin && organization?.status === 'provisioning' && location.pathname !== onboardingPath
+    isAdmin && organization.status === 'provisioning' && location.pathname !== onboardingPath
 
   if (needsOnboarding) {
     return <Navigate to={onboardingPath} replace />
   }
 
-  // Access-tier gate: pass when the user's role is in the allowed set.
-  if (allowedRoles && user && !allowedRoles.includes(user.role)) {
+  if (allowedRoles && !allowedRoles.includes(user.role)) {
     return <Navigate to={appPath} replace />
   }
 
