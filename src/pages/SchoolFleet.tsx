@@ -228,7 +228,7 @@ function SignaturePad({
 
 export default function SchoolFleet() {
   const { organization, user } = useAuth()
-  const canManage = ['owner', 'admin', 'manager'].includes(user.role)
+  const canManage = Boolean(user?.role && ['owner', 'admin', 'manager'].includes(user.role))
   const supabase = useDB()
   const queryClient = useQueryClient()
   const signatureRef = useRef<HTMLCanvasElement>(null)
@@ -246,26 +246,26 @@ export default function SchoolFleet() {
   const [checklist, setChecklist] = useState<ChecklistValues>({ ...EMPTY_CHECKLIST })
 
   const { data, isLoading, error } = useQuery<FleetData>({
-    queryKey: ['school-fleet', organization.auth0_org_id],
+    queryKey: ['school-fleet', organization?.auth0_org_id],
     queryFn: async () => {
       const [vehicleResult, driverResult, memberResult, tripResult, inspectionResult] =
         await Promise.all([
           supabase
             .from('school_vehicles')
             .select('*')
-            .eq('auth0_org_id', organization.auth0_org_id)
+            .eq('auth0_org_id', organization?.auth0_org_id ?? '')
             .order('registration_number'),
           supabase
             .from('school_driver_profiles')
             .select(
               'id, auth0_user_id, driver_license_number, license_codes, prdp_number, prdp_expiry, child_protection_clearance_date, child_protection_clearance_expires_at, status'
             )
-            .eq('auth0_org_id', organization.auth0_org_id)
+            .eq('auth0_org_id', organization?.auth0_org_id ?? '')
             .order('prdp_expiry'),
           supabase
             .from('org_members')
             .select('auth0_user_id, full_name, employee_code, status')
-            .eq('auth0_org_id', organization.auth0_org_id)
+            .eq('auth0_org_id', organization?.auth0_org_id ?? '')
             .eq('status', 'active')
             .order('full_name'),
           supabase
@@ -273,13 +273,13 @@ export default function SchoolFleet() {
             .select(
               'id, vehicle_id, driver_user_id, trip_name, start_time, end_time, learners_onboard_count, status'
             )
-            .eq('auth0_org_id', organization.auth0_org_id)
+            .eq('auth0_org_id', organization?.auth0_org_id ?? '')
             .order('created_at', { ascending: false })
             .limit(50),
           supabase
             .from('vehicle_inspections')
             .select('passed, created_at')
-            .eq('auth0_org_id', organization.auth0_org_id)
+            .eq('auth0_org_id', organization?.auth0_org_id ?? '')
             .gte('created_at', new Date(Date.now() - 30 * 86_400_000).toISOString())
             .order('created_at', { ascending: false })
             .limit(500),
@@ -330,7 +330,7 @@ export default function SchoolFleet() {
     mutationFn: async (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault()
       const { error: saveError } = await supabase.from('school_vehicles').insert({
-        auth0_org_id: organization.auth0_org_id,
+        auth0_org_id: organization?.auth0_org_id ?? '',
         registration_number: vehicleForm.registration_number.trim(),
         fleet_number: vehicleForm.fleet_number.trim() || null,
         make_model: vehicleForm.make_model.trim(),
@@ -356,7 +356,7 @@ export default function SchoolFleet() {
       event.preventDefault()
       const { error: saveError } = await supabase.from('school_driver_profiles').upsert(
         {
-          auth0_org_id: organization.auth0_org_id,
+          auth0_org_id: organization?.auth0_org_id ?? '',
           auth0_user_id: driverForm.auth0_user_id,
           driver_license_number: driverForm.driver_license_number.trim(),
           license_codes: driverForm.license_codes

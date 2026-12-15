@@ -468,7 +468,9 @@ export default function SupportCenter() {
                   <div className="support-msg support-msg--customer">
                     <div className="support-msg__head">
                       <span className="support-msg__author">
-                        {detail?.ticket.created_by === user.auth0_user_id ? 'You' : 'Reporter'}
+                        {user && detail?.ticket.created_by === user.auth0_user_id
+                          ? 'You'
+                          : 'Reporter'}{' '}
                       </span>
                       <span className="support-msg__time">
                         {formatDateTime(activeTicket.created_at)}

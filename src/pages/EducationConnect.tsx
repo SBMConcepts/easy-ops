@@ -101,13 +101,13 @@ export default function EducationConnect() {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [form, setForm] = useState<IntegrationForm>(initialForm)
   const [operation, setOperation] = useState<'test' | 'sync' | 'download' | null>(null)
-
+  const orgId = organization?.auth0_org_id ?? ''
   const {
     data: integrations = [],
     isLoading,
     error,
   } = useQuery<Integration[]>({
-    queryKey: ['education-connect', organization.auth0_org_id],
+    queryKey: ['education-connect', organization?.auth0_org_id],
     queryFn: async () => {
       const { data, error: invokeError } = await supabase.functions.invoke('edadmin-sync', {
         body: { action: 'get_config' },
@@ -118,14 +118,14 @@ export default function EducationConnect() {
   })
 
   const { data: syncLogs = [], isLoading: logsLoading } = useQuery<SyncLog[]>({
-    queryKey: ['education-connect-logs', organization.auth0_org_id],
+    queryKey: ['education-connect-logs', organization?.auth0_org_id],
     queryFn: async () => {
       const { data, error: logError } = await supabase
         .from('school_sync_logs')
         .select(
           'id, provider, direction, records_synced, status, duration_ms, error_message, created_at'
         )
-        .eq('auth0_org_id', organization.auth0_org_id)
+        .eq('auth0_org_id', organization?.auth0_org_id ?? '')
         .order('created_at', { ascending: false })
         .limit(30)
       if (logError) throw logError

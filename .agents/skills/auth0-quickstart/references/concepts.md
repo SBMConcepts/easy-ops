@@ -328,8 +328,7 @@ app.use(
 1. Create new Auth0 app (type: Regular Web App)
 2. Add client secret to environment (server-side only)
 3. Change callback URL pattern (usually `/api/auth/callback`)
-4. Update SDK (e.g., from `auth0-react` to `nextjs-auth0`)
-5. Move auth logic to server
+4. Move auth logic to server
 
 ### From Regular Web App to SPA
 

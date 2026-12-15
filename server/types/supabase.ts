@@ -1546,9 +1546,9 @@ export type Database = {
           created_at: string
           id: string
           is_active: boolean
-          polygon_coordinates: Json | null
+          polygon_coordinates: Json | ''
           radius_meters: number
-          site_id: string | null
+          site_id: string | ''
           updated_at: string
           zone_name: string
           zone_type: string

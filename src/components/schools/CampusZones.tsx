@@ -89,27 +89,33 @@ export default function CampusZones({
   const { organization, user } = useAuth()
   const supabase = useDB()
   const queryClient = useQueryClient()
-  const canWrite = ['owner', 'admin', 'manager'].includes(user.role)
+  const canWrite = Boolean(user?.role && ['owner', 'admin', 'manager'].includes(user.role))
   const [form, setForm] = useState<ZoneForm>(EMPTY_FORM)
   const [editingId, setEditingId] = useState<string | null>(null)
+
+  const orgId = organization?.auth0_org_id ?? null
 
   const {
     data: zoneData = { zones: [], assignments: [] },
     isLoading,
     error,
   } = useQuery({
-    queryKey: ['school-campus-zones', organization.auth0_org_id],
+    queryKey: ['school-campus-zones', orgId],
+    enabled: Boolean(orgId),
     queryFn: async () => {
+      if (!orgId) {
+        return { zones: [], assignments: [] }
+      }
       const [zoneResult, assignmentResult] = await Promise.all([
         supabase
           .from('school_campus_zones')
           .select('*')
-          .eq('auth0_org_id', organization.auth0_org_id)
+          .eq('auth0_org_id', orgId)
           .order('zone_name'),
         supabase
           .from('school_campus_zone_role_access')
           .select('zone_id, job_role_id')
-          .eq('auth0_org_id', organization.auth0_org_id),
+          .eq('auth0_org_id', orgId),
       ])
       if (zoneResult.error) throw zoneResult.error
       if (assignmentResult.error) throw assignmentResult.error
@@ -124,7 +130,7 @@ export default function CampusZones({
   const roleNames = useMemo(() => new Map(roles.map((role) => [role.id, role.name])), [roles])
   const rolesByZone = useMemo(() => {
     const assigned = new Map<string, string[]>()
-    for (const assignment of zoneData.assignments ?? []) {
+    for (const assignment of (zoneData.assignments ?? []) as ZoneAssignment[]) {
       const current = assigned.get(assignment.zone_id) ?? []
       current.push(assignment.job_role_id)
       assigned.set(assignment.zone_id, current)
@@ -134,6 +140,9 @@ export default function CampusZones({
 
   const saveZone = useMutation({
     mutationFn: async () => {
+      if (!orgId) {
+        throw new Error('Organization context is missing.')
+      }
       const latitude = Number(form.center_lat)
       const longitude = Number(form.center_lng)
       if (!form.zone_name.trim()) throw new Error('Zone name is required.')
@@ -158,7 +167,7 @@ export default function CampusZones({
       }
 
       const zoneValues = {
-        auth0_org_id: organization.auth0_org_id,
+        auth0_org_id: orgId,
         site_id: form.site_id,
         zone_name: form.zone_name.trim(),
         zone_type: form.zone_type,
@@ -171,7 +180,7 @@ export default function CampusZones({
         ? await supabase
             .from('school_campus_zones')
             .update(zoneValues)
-            .eq('auth0_org_id', organization.auth0_org_id)
+            .eq('auth0_org_id', orgId)
             .eq('id', editingId)
             .select('id')
             .single()
@@ -181,7 +190,7 @@ export default function CampusZones({
       const { error: deleteError } = await supabase
         .from('school_campus_zone_role_access')
         .delete()
-        .eq('auth0_org_id', organization.auth0_org_id)
+        .eq('auth0_org_id', orgId)
         .eq('zone_id', zoneResult.data.id)
       if (deleteError) throw deleteError
 
@@ -190,7 +199,7 @@ export default function CampusZones({
           .from('school_campus_zone_role_access')
           .insert(
             form.role_ids.map((jobRoleId) => ({
-              auth0_org_id: organization.auth0_org_id,
+              auth0_org_id: orgId,
               zone_id: zoneResult.data.id,
               job_role_id: jobRoleId,
             }))
@@ -210,10 +219,13 @@ export default function CampusZones({
 
   const deleteZone = useMutation({
     mutationFn: async (zoneId: string) => {
+      if (!orgId) {
+        throw new Error('Organization context is missing.')
+      }
       const { error: deleteError } = await supabase
         .from('school_campus_zones')
         .delete()
-        .eq('auth0_org_id', organization.auth0_org_id)
+        .eq('auth0_org_id', orgId)
         .eq('id', zoneId)
       if (deleteError) throw deleteError
     },

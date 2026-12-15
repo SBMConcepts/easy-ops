@@ -72,7 +72,7 @@ export default function WorkspaceBilling() {
   }, [searchParams, verifyCheckout])
 
   // Format plan name gracefully
-  const planName = organization.plan
+  const planName = organization?.plan
     ? organization.plan.charAt(0).toUpperCase() + organization.plan.slice(1)
     : 'Trial'
   const state = billing.data?.billingState ?? 'Loading'

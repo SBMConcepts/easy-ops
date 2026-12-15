@@ -691,7 +691,7 @@ function ChecklistRunner({ templates }: { templates: SafetyTemplate[] }) {
                   id="run-sign"
                   value={signature}
                   onChange={(e) => setSignature(e.target.value)}
-                  placeholder={`Type your full name (${user.full_name || 'e.g. Jane Doe'}) to sign`}
+                  placeholder={`Type your full name (${user?.full_name || 'e.g. Jane Doe'}) to sign`}
                 />
                 <span className="safety-section-form__hint">
                   By signing you confirm the checklist was completed accurately.

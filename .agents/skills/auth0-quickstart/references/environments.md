@@ -117,7 +117,6 @@ openssl rand -hex 32
 **Usage in code:**
 
 ```javascript
-// Automatic via @auth0/nextjs-auth0
 // No manual import needed
 ```
 

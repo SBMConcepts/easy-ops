@@ -4,7 +4,7 @@ import { Router, type Request, type Response } from 'express'
 import { supabaseAdmin } from '../lib/supabase-admin.js'
 import { jobRoleToTier, type AccessRole } from '../lib/rbac.js'
 import { permissionsForRole } from '../lib/permissions.js'
-import findActiveOrgMember from '../lib/org-members.js'
+import { findActiveOrgMember } from '../lib/org-members.js'
 
 const router = Router()
 
@@ -87,7 +87,14 @@ router.post('/api/auth/sync', async (req: Request, res: Response) => {
     return
   }
 
-  const existingMember = await findActiveOrgMember(auth0_org_id, body.auth0_user_id)
+  let existingMember
+  try {
+    existingMember = await findActiveOrgMember(auth0_org_id, body.auth0_user_id)
+  } catch (err) {
+    console.error('POST /api/auth/sync membership lookup failed:', err)
+    res.status(500).json({ error: 'Failed to verify membership.' })
+    return
+  }
 
   if (!invite && !existingMember) {
     res.status(403).json({ error: 'No active membership or valid invitation was found.' })
