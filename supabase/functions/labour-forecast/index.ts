@@ -197,7 +197,7 @@ serve(async (req) => {
     if (plannedError) return json({ error: plannedError.message }, 500)
 
     const nameById = new Map(staffRows.map((staff) => [staff.auth0_user_id, staff.full_name]))
-    const attendance: AttendanceRow[] = (attendanceRaw ?? []).map((row) => ({
+    const attendance: AttendanceRow[] = attendanceRaw.map((row) => ({
       employee_id: row.auth0_user_id,
       date: row.date,
       hours_worked: row.hours_worked,
@@ -327,7 +327,7 @@ serve(async (req) => {
 
     const fresh: DraftAlert[] = []
     for (const a of baseline.alerts) {
-      const key = `${a.alert_type}|${a.target_date ?? ''}|${a.employee_id ?? ''}`
+      const key = `${a.alert_type}|${a.target_date ?? ''}|${a.auth0_user_id ?? ''}`
       if (seen.has(key)) continue
       seen.add(key)
       fresh.push(a)
@@ -341,7 +341,7 @@ serve(async (req) => {
             ? (forecastIdByDate.get(a.target_date) ?? null)
             : firstForecastId,
           site_id: siteId,
-          auth0_user_id: a.employee_id,
+          auth0_user_id: a.auth0_user_id,
           alert_type: a.alert_type,
           severity: a.severity,
           status: 'open' as const,

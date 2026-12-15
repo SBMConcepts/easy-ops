@@ -10,7 +10,7 @@ const anonClient = createSupabaseClient() as TypedSupabaseClient
 
 const DatabaseContext = createContext<TypedSupabaseClient>(anonClient)
 
-const SUPABASE_TOKEN_URL = `${(import.meta.env.VITE_API_URL ?? '/api').replace(/\/$/, '')}/supabase-token`
+const SUPABASE_TOKEN_URL = `${(import.meta.env.AUTH0_AUDIENCE ?? '/api').replace(/\/$/, '')}/supabase-token`
 
 export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAuthenticated, user } = useAuth()

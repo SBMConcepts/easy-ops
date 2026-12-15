@@ -25,9 +25,12 @@ interface AttendanceRow {
   date: string
   method: string
   auth0_user_id: string
-  org_members:
-    | { employee_code: string | null; first_name: string; last_name: string; full_name: string }
-    | null
+  org_members: {
+    employee_code: string | null
+    first_name: string
+    last_name: string
+    full_name: string
+  } | null
   org_sites: { site_name: string } | null
 }
 
@@ -133,8 +136,7 @@ function safeConfig(row: Record<string, unknown>, hasCredentials: boolean): Safe
     sync_frequency: String(row.sync_frequency),
     last_sync_at: typeof row.last_sync_at === 'string' ? row.last_sync_at : null,
     sync_status: String(row.sync_status),
-    last_error_message:
-      typeof row.last_error_message === 'string' ? row.last_error_message : null,
+    last_error_message: typeof row.last_error_message === 'string' ? row.last_error_message : null,
     has_credentials: hasCredentials,
   }
 }
@@ -260,8 +262,7 @@ Deno.serve(async (req: Request) => {
     const body = await readJsonObject(req)
     if (!body) return jsonResponse({ error: 'A JSON request body is required.' }, 400)
     const action = typeof body.action === 'string' ? body.action : ''
-    const requestedProvider =
-      typeof body.provider === 'string' ? body.provider : 'ed_admin'
+    const requestedProvider = typeof body.provider === 'string' ? body.provider : 'ed_admin'
     if (!PROVIDERS.includes(requestedProvider as Provider)) {
       return jsonResponse({ error: 'Unsupported MIS provider.' }, 400)
     }
@@ -284,9 +285,7 @@ Deno.serve(async (req: Request) => {
       if (secretError) throw new Error('Integration credential status could not be loaded.')
       const configuredSecrets = new Set((secrets ?? []).map((secret) => secret.integration_id))
       return jsonResponse({
-        integrations: (data ?? []).map((row) =>
-          safeConfig(row, configuredSecrets.has(row.id))
-        ),
+        integrations: (data ?? []).map((row) => safeConfig(row, configuredSecrets.has(row.id))),
       })
     }
 
@@ -325,7 +324,8 @@ Deno.serve(async (req: Request) => {
           .eq('auth0_org_id', orgId)
           .eq('integration_id', current.id)
           .maybeSingle()
-        if (existingSecretError) throw new Error('Existing integration credentials could not be loaded.')
+        if (existingSecretError)
+          throw new Error('Existing integration credentials could not be loaded.')
         hasCredentials = !!existingSecret
       }
       const { data, error } = await admin
@@ -352,17 +352,16 @@ Deno.serve(async (req: Request) => {
       if (error || !data) throw new Error('Integration settings could not be saved.')
       if (hasNewCredential) {
         const encrypted = await encryptCredential(credential)
-        const { error: secretError } = await admin
-          .from('school_mis_integration_secrets')
-          .upsert(
-            {
-              integration_id: data.id,
-              auth0_org_id: orgId,
-              credentials_encrypted: encrypted,
-            },
-            { onConflict: 'integration_id' }
-          )
-        if (secretError) throw new Error('Integration settings were saved, but credentials could not be stored.')
+        const { error: secretError } = await admin.from('school_mis_integration_secrets').upsert(
+          {
+            integration_id: data.id,
+            auth0_org_id: orgId,
+            credentials_encrypted: encrypted,
+          },
+          { onConflict: 'integration_id' }
+        )
+        if (secretError)
+          throw new Error('Integration settings were saved, but credentials could not be stored.')
         hasCredentials = true
       }
       return jsonResponse({ integration: safeConfig(data, hasCredentials) }, 200)
@@ -372,7 +371,9 @@ Deno.serve(async (req: Request) => {
       shouldLogSyncFailure = true
       if (provider !== 'ed_admin') {
         return jsonResponse(
-          { error: 'Attendance CSV export and delivery are currently supported for Ed-admin only.' },
+          {
+            error: 'Attendance CSV export and delivery are currently supported for Ed-admin only.',
+          },
           501
         )
       }
@@ -381,7 +382,10 @@ Deno.serve(async (req: Request) => {
         return jsonResponse({ error: 'Date must use YYYY-MM-DD format.' }, 400)
       }
       const parsedDate = new Date(`${requestedDate}T00:00:00.000Z`)
-      if (Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== requestedDate) {
+      if (
+        Number.isNaN(parsedDate.getTime()) ||
+        parsedDate.toISOString().slice(0, 10) !== requestedDate
+      ) {
         return jsonResponse({ error: 'The requested date is invalid.' }, 400)
       }
       const { data: config, error: configError } = await admin
@@ -397,7 +401,10 @@ Deno.serve(async (req: Request) => {
       if (action === 'manual_sync') {
         if (config.connection_mode !== 'direct_api' || !config.api_endpoint) {
           return jsonResponse(
-            { error: 'Automated SFTP/file exchange is not configured. Download the CSV export instead.' },
+            {
+              error:
+                'Automated SFTP/file exchange is not configured. Download the CSV export instead.',
+            },
             501
           )
         }
@@ -423,9 +430,7 @@ Deno.serve(async (req: Request) => {
             headers: {
               Authorization: `Bearer ${credential}`,
               'Content-Type': 'text/csv; charset=utf-8',
-              ...(config.institution_code
-                ? { 'X-Institution-Code': config.institution_code }
-                : {}),
+              ...(config.institution_code ? { 'X-Institution-Code': config.institution_code } : {}),
             },
             body: exported.csv,
           })
@@ -534,12 +539,11 @@ Deno.serve(async (req: Request) => {
 
     return jsonResponse({ error: 'Unsupported integration action.' }, 400)
   } catch (error) {
-    if (error instanceof SchoolAuthError) return jsonResponse({ error: error.message }, error.status)
+    if (error instanceof SchoolAuthError)
+      return jsonResponse({ error: error.message }, error.status)
     if (error instanceof Error) {
       console.error('School MIS operation failed:', error.message)
-      if (
-        error.message.includes('API endpoint')
-      ) {
+      if (error.message.includes('API endpoint')) {
         return jsonResponse({ error: error.message }, 400)
       }
       if (error.message.includes('credentials could not be stored')) {
