@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from 'express'
 
 import { AUTH0_CLAIM_NS, type Auth0Claims } from './auth.js'
-import { jobRoleToTier, type AccessRole } from './rbac.js'
+import { hasRequiredRole, type AccessRole } from './rbac.js'
 import { roleHasPermission, type Permission } from './permissions.js'
 import { findActiveOrgMember } from './org-members.js'
 import { supabaseAdmin } from './supabase-admin.js'
@@ -69,7 +69,7 @@ async function resolveMemberRole(req: AuthedRequest): Promise<string | null> {
   }
 
   const member = await findActiveOrgMember(orgId, sub)
-  const role = member && member.id === member.id ? (member.role ?? null) : null
+  const role = member?.role ?? null
   req.memberRole = role
   return role
 }
@@ -78,7 +78,7 @@ export function requireRole(minRole: AccessRole) {
   return async (req: AuthedRequest, res: Response, next: NextFunction): Promise<void> => {
     try {
       const role = await resolveMemberRole(req)
-      if (!jobRoleToTier(role)) {
+      if (!hasRequiredRole(role, minRole)) {
         res.status(403).json({ error: `Requires '${minRole}' access or higher.` })
         return
       }
