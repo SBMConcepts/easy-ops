@@ -6,20 +6,30 @@
   "preview_urls": "true",
   // httpServerHandler (cloudflare:node) requires nodejs_compat and a date >= 2025-09-01
   "compatibility_date": "2025-09-01",
-  "compatibility_flags": ["nodejs_compat"],
-  "observability": { "enabled": true },
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "observability": {
+    "enabled": true
+  },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
     // Only /api reaches the Worker; everything else is served from static assets.
-    "run_worker_first": ["/api/*"],
+    "run_worker_first": [
+      "/api/*"
+    ],
   },
   "env": {
     "production": {
       "name": "easy-ops",
       "routes": [
-        { "pattern": "www.easyops.co.za", "custom_domain": true, "zone_name": "easyops.co.za" },
+        {
+          "pattern": "www.easyops.co.za",
+          "custom_domain": true,
+          "zone_name": "easyops.co.za"
+        },
       ],
       "vars": {
         "API_BASE_URL": "https://api.easyops.com",
