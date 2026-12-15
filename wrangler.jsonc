@@ -32,7 +32,6 @@
       "/auth/login",
       "/auth/callback",
       "/auth/logout",
-      "/api/*",
       "/api/health"
     ]
   },
