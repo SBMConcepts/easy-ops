@@ -1,7 +1,6 @@
 # EasyOps — Data Flow & Relationships
 
-Visual map of how the frontend **hooks** and **contexts** connect through the Express API
-to the Supabase **schema** (`20260731_remote_schema.sql`).
+Visual map of how the frontend **hooks**, **pages**, and **contexts** connect through the Express API (hosted on Cloudflare Workers via `worker/index.ts` or Node) and **Supabase Edge Functions** to the Supabase **schema** (`supabase/migrations/20260801000001` through `20261204100000_school_education_fleet_suite.sql`).
 
 Two columns join _everything_ together:
 
@@ -19,11 +18,11 @@ RLS policies filter each request on these two columns.
 
 ```mermaid
 flowchart LR
-    subgraph FE["Frontend (React 19 / Vite)"]
+    subgraph FE["Frontend (React 19 / Vite 8)"]
         direction TB
         AC["AuthContext<br/>useAuth()"]
         DC["DatabaseContext<br/>useDB()"]
-        subgraph HOOKS["Hooks"]
+        subgraph HOOKS["Hooks & Direct Consumers"]
             OA["useOrgApi()<br/>apiFetch()"]
             CU["useCurrentUser"]
             OD["useOrgData"]
@@ -31,25 +30,36 @@ flowchart LR
             PR["usePayroll"]
             SF["useSafety"]
             SP["useSupport"]
-            BL["useBilling"]
-            IV["useInvitations"]
+            FF["feature-flags<br/>use*Access()"]
+            WB["WorkspaceBilling /<br/>WorkspaceMembers"]
+            SC["SchoolFleet / CampusZones /<br/>EducationConnect"]
             AR["useAccessRequestApi"]
         end
     end
 
-    subgraph API["Express API (service_role)"]
+    subgraph API["Express API (Cloudflare Worker / Node — service_role)"]
         direction TB
-        E1["/userinfo /session /login"]
+        E1["/userinfo /session /api/login<br/>/auth/callback /auth/logout"]
         E2["/supabase-token"]
         E3["/org-sites /org-departments<br/>/org-roles /org-shifts /org-roster-shifts"]
-        E4["/org-attendance /org-leave<br/>/compliance"]
-        E5["/labour-forecasting /labour-alerts"]
-        E6["/payroll-export"]
+        E4["/org-attendance /org-leave<br/>/compliance /compliance/config"]
+        E5["/labour-forecasts* /labour-alerts*"]
+        E6["/payroll-export/*"]
         E7["/safety/*"]
         E8["/support/*"]
         E9["/billing/* /subscriptions"]
-        E10["/invitations /org-members<br/>/auth/sync"]
-        E11["/organizations /org-lookup<br/>/onboarding /demo-request"]
+        E10["/invitations /accept-invite/:token<br/>/org-members /user-credentials /auth/sync"]
+        E11["/organizations /org-lookup<br/>/onboarding/complete /demo-request"]
+    end
+
+    subgraph EDGE["Supabase Edge Functions (Deno 2)"]
+        direction TB
+        EF1["labour-forecast / forecast-accuracy"]
+        EF2["payroll-export"]
+        EF3["support-ticket"]
+        EF4["edadmin-sync"]
+        EF5["vehicle-inspection-submit"]
+        EF6["telematics-webhook"]
     end
 
     subgraph DB["Supabase / Postgres (RLS)"]
@@ -76,25 +86,28 @@ flowchart LR
         T_TIC[("support_tickets")]
         T_MSG[("support_messages")]
         T_CSM[("csm_assignments")]
+        T_SCH[("School Suite (9 tables)<br/>zones, vehicles, drivers,<br/>inspections, trips, MIS")]
     end
 
-    AC --> OA
+    AC --> OA & FF
     CU --> OA
     OD --> OA
     FC --> OA
     PR --> OA
     SF --> OA
     SP --> OA
-    BL --> OA
-    IV --> OA
+    WB --> OA
     AR --> OA
 
     OA --> API
     DC --> E2
+    SC --> DC
+    SC -.->|JWT invoke| EF4 & EF5
 
     AC --> E1
     E1 --> T_USR & T_MEM & T_ORG & T_SUB & T_LEAVE
     E2 -.->|signed JWT| DB
+    DC -->|Bearer JWT| T_SCH
 
     CU --> E1
     OD --> E3 & E4
@@ -102,14 +115,17 @@ flowchart LR
     PR --> E6
     SF --> E7
     SP --> E8
-    BL --> E9
-    IV --> E10
+    WB --> E9 & E10
+    E5 -->|secret| EF1 --> T_FC & T_AL
+    E6 -->|secret| EF2 --> T_PAY & T_ATT & T_MEM
+    E8 -->|secret| EF3 --> T_TIC
+    EF4 & EF5 & EF6 --> T_SCH
 
     E3 --> T_SITE & T_DEPT & T_ROLE & T_SHIFT & T_ROSTER
-    E4 --> T_ATT & T_LEAVE
+    E4 --> T_ATT & T_LEAVE & T_SCH
     E4 --> T_USR
     E5 --> T_FC & T_AL
-    E6 --> T_PAY & T_ATT & T_MEM
+    E6 --> T_PAY
     E7 --> T_ST & T_SR & T_INC
     E8 --> T_TIC & T_MSG & T_CSM
     E9 --> T_SUB & T_BWE
@@ -119,32 +135,35 @@ flowchart LR
 
 ---
 
-## 2. Hook → endpoint → table → columns
+## 2. Hook / Consumer → endpoint / edge function → table → columns
 
-| Hook (file)                                              | Express endpoint                | Table(s)                                                                                           | Key columns used / shared                                                                                                      |
-| -------------------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `useCurrentUser` / `AuthContext`                         | `/userinfo`, `/session`         | `users`, `user_credentials`, `org_members`, `organizations`, `subscriptions`, `org_leave_balances` | `auth0_user_id`, `auth0_org_id`, `role`, `permissions`, `plan`, `billing_state`, `mobile_number`, `leave_type`, `balance_days` |
-| `useSites` (`useOrgData`)                                | `/org-sites`                    | `org_sites`                                                                                        | `(auth0_org_id, id)` PK, `site_name`, `department_id`, `latitude`, `longitude`, `geo_radius_m`                                 |
-| `useDepartments` (`useOrgData`)                          | `/org-departments`              | `org_departments`                                                                                  | `(auth0_org_id, id)` PK, `department_name`                                                                                     |
-| `useRoles` (`useOrgData`)                                | `/org-roles`                    | `org_roles`                                                                                        | `(auth0_org_id, id)` PK, `name`, `base_role`                                                                                   |
-| `useShifts` (`useOrgData`)                               | `/org-shifts`                   | `org_shifts`                                                                                       | `(auth0_org_id, id)` PK, `shift_name`, `start_time`, `end_time`, `grace_period_minutes`, `weekly_hours`                        |
-| `useRosterShifts` (`useOrgData`)                         | `/org-roster-shifts`            | `org_roster_shifts` (+ `org_members`, `org_sites`)                                                 | `(auth0_org_id, id)` PK, `auth0_user_id`, `site_id`, `start_at`, `end_at`, `status`                                            |
-| `useAttendanceRecords` (`useOrgData`)                    | `/org-attendance`               | `org_attendance` (+ `users`, `org_departments`, `org_sites` for names)                             | `(auth0_org_id, id)` PK, `auth0_user_id`, `date`, `hours_worked`, `overtime`, `status`, `department_id`, `site_id`             |
-| `useLeaveBalances` (`useOrgData`)                        | `/org-leave?user_id=`           | `org_leave_balances`                                                                               | `(auth0_org_id, id)` PK, `auth0_user_id`, `leave_type`, `balance_days`                                                         |
-| `useComplianceCheck` (`useOrgData`)                      | `/compliance`                   | `org_attendance` (+ `org_shifts`)                                                                  | derived from `hours_worked`, `overtime`, `status`                                                                              |
-| `useForecasts` (`useForecasting`)                        | `/labour-forecasts`             | `labour_forecasts` (+ `org_roster_shifts`, `org_attendance`)                                       | `(auth0_org_id, id)` PK, `site_id`, `forecast_date`, `predicted_required_staff`, `predicted_hours`, `generated_by`             |
-| `useAlerts` / `useUpdateAlert` (`useForecasting`)        | `/labour-alerts`                | `labour_alerts`                                                                                    | `(auth0_org_id, id)` PK, `forecast_id`, `site_id`, `auth0_user_id`, `alert_type`, `severity`, `status`                         |
-| `usePayrollRuns` / `useGeneratePayroll` (`usePayroll`)   | `/payroll-export`               | `payroll_export_runs` (+ `org_attendance`, `org_members`)                                          | `(auth0_org_id, id)` PK, `period_start`, `period_end`, `gross_total`, `paye_total`, `uif_total`, `net_total`                   |
-| `useSafetyTemplates` … (`useSafety`)                     | `/safety/templates`             | `safety_checklist_templates`                                                                       | `(auth0_org_id, id)` PK, `name`, `items`, `active`, `created_by`                                                               |
-| `useSafetyResponses` / `useSubmitResponse` (`useSafety`) | `/safety/responses`             | `safety_checklist_responses` (+ `users`)                                                           | `(auth0_org_id, id)` PK, `auth0_user_id`, `template_id`, `shift_id`, `site_id`, `signature_data`, `passed`                     |
-| `useIncidents` … (`useSafety`)                           | `/safety/incidents`             | `incident_reports` (+ `org_members`)                                                               | `(auth0_org_id, id)` PK, `reporter_id`, `manager_user_id`, `site_id`, `department_id`, `incident_type`, `severity`             |
-| `useSupportTickets` … (`useSupport`)                     | `/support/tickets`              | `support_tickets`                                                                                  | `(auth0_org_id, id)` PK, `created_by`, `assigned_to`, `subject`, `category`, `priority`, `status`                              |
-| `usePostReply` / `useSupportTicket` (`useSupport`)       | `/support/tickets/:id/messages` | `support_messages` (+ `support_tickets`)                                                           | `(auth0_org_id, id)` PK, `ticket_id`, `author_id`, `author_role`, `is_internal`                                                |
-| `useCsmContact` / `useUpsertCsm` (`useSupport`)          | `/support/csm`                  | `csm_assignments`                                                                                  | `(auth0_org_id, id)` PK, `csm_name`, `csm_email`, `csm_phone`                                                                  |
-| `useBilling`                                             | `/billing/*`, `/subscriptions`  | `subscriptions`, `billing_webhook_events`                                                          | `auth0_org_id`, `billing_state`, `provider`, `provider_subscription_code`, `access_ends_at`, `payment_method_summary`          |
-| `useInvitations`                                         | `/invitations`                  | `invitations` (+ `org_members`, Amazon SNS)                                                        | `(auth0_org_id, id)` PK, `email`, `phone_number`, `role`, `token`, `expires_at`, `invited_by`                                  |
-| `useAccessRequestApi`                                    | `/access-requests`              | _(dropped in v2 — 404 at runtime)_                                                                 | —                                                                                                                              |
-| `DatabaseContext` (`useDB`)                              | `/supabase-token`               | _(all tables via RLS)_                                                                             | Injects signed JWT with `org_id` + `sub`                                                                                       |
+| Consumer (hook or page)                                    | Express endpoint / Edge Function                                 | Table(s)                                                                                           | Key columns used / shared                                                                                                              |
+| ---------------------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `useCurrentUser` / `AuthContext`                         | `/userinfo`, `/session`, `/api/login`                            | `users`, `user_credentials`, `org_members`, `organizations`, `subscriptions`, `org_leave_balances` | `auth0_user_id`, `auth0_org_id`, `role`, `permissions`, `plan`, `billing_state`, `mobile_number`, `leave_type`, `balance_days`         |
+| `useSites` (`useOrgData`)                                | `/org-sites`                                                     | `org_sites`                                                                                        | `(auth0_org_id, id)` PK, `site_name`, `department_id`, `latitude`, `longitude`, `geo_radius_m`                                         |
+| `useDepartments` (`useOrgData`)                          | `/org-departments`                                               | `org_departments`                                                                                  | `(auth0_org_id, id)` PK, `department_name`                                                                                             |
+| `useRoles` (`useOrgData`)                                | `/org-roles`                                                     | `org_roles`                                                                                        | `(auth0_org_id, id)` PK, `name`, `base_role`                                                                                           |
+| `useShifts` (`useOrgData`)                               | `/org-shifts`                                                    | `org_shifts`                                                                                       | `(auth0_org_id, id)` PK, `shift_name`, `start_time`, `end_time`, `grace_period_minutes`, `weekly_hours`                                |
+| `useRosterShifts` (`useOrgData`)                         | `/org-roster-shifts`                                             | `org_roster_shifts` (+ `org_members`, `org_sites`)                                                 | `(auth0_org_id, id)` PK, `auth0_user_id`, `site_id`, `start_at`, `end_at`, `status`                                                    |
+| `useAttendanceRecords` (`useOrgData`)                    | `/org-attendance`                                                | `org_attendance` (+ `users`, `org_departments`, `org_sites`, `school_campus_zones`)                | `(auth0_org_id, id)` PK, `auth0_user_id`, `date`, `hours_worked`, `overtime`, `status`, `department_id`, `site_id`, `school_campus_zone_id` |
+| `useLeaveBalances` (`useOrgData`)                        | `/org-leave?user_id=`                                            | `org_leave_balances`                                                                               | `(auth0_org_id, id)` PK, `auth0_user_id`, `leave_type`, `balance_days`                                                                 |
+| `useComplianceCheck` (`useOrgData`)                      | `/compliance`, `/compliance/config`                              | `org_attendance`, `organizations`                                                                  | derived from `hours_worked`, `overtime`, `organizations.metadata.workRules`                                                            |
+| `useForecasts` / `useAlerts` (`useForecasting`)          | `/labour-forecasts*`, `/labour-alerts*` → `labour-forecast`, `forecast-accuracy` | `labour_forecasts`, `labour_alerts` (+ `org_roster_shifts`, `org_attendance`)                      | `(auth0_org_id, id)` PK, `site_id`, `forecast_date`, `predicted_required_staff`, `predicted_hours`, `alert_type`, `severity`, `status` |
+| `usePayrollRuns` / `useGeneratePayroll` (`usePayroll`)   | `/payroll-export/*` → `payroll-export`                           | `payroll_export_runs` (+ `org_attendance`, `org_members`)                                          | `(auth0_org_id, id)` PK, `period_start`, `period_end`, `gross_total`, `paye_total`, `uif_total`, `net_total`                           |
+| `useSafetyTemplates` … (`useSafety`)                     | `/safety/templates`                                              | `safety_checklist_templates`                                                                       | `(auth0_org_id, id)` PK, `name`, `items`, `active`, `created_by`                                                                       |
+| `useSafetyResponses` / `useSubmitResponse` (`useSafety`) | `/safety/responses`                                              | `safety_checklist_responses` (+ `users`)                                                           | `(auth0_org_id, id)` PK, `auth0_user_id`, `template_id`, `shift_id`, `site_id`, `signature_data`, `passed`                             |
+| `useIncidents` … (`useSafety`)                           | `/safety/incidents`                                              | `incident_reports` (+ `org_members`)                                                               | `(auth0_org_id, id)` PK, `reporter_id`, `manager_user_id`, `site_id`, `department_id`, `incident_type`, `severity`                     |
+| `useSupportTickets` … (`useSupport`)                     | `/support/tickets` → `support-ticket`                            | `support_tickets`                                                                                  | `(auth0_org_id, id)` PK, `created_by`, `assigned_to`, `subject`, `category`, `priority`, `status`                                      |
+| `usePostReply` / `useSupportTicket` (`useSupport`)       | `/support/tickets/:id/messages`                                  | `support_messages` (+ `support_tickets`)                                                           | `(auth0_org_id, id)` PK, `ticket_id`, `author_id`, `author_role`, `is_internal`                                                        |
+| `useCsmContact` / `useUpsertCsm` (`useSupport`)          | `/support/csm`                                                   | `csm_assignments`                                                                                  | `(auth0_org_id, id)` PK, `csm_name`, `csm_email`, `csm_phone`                                                                          |
+| `WorkspaceBilling` (`Billing.tsx`)                       | `/billing/*`, `/subscriptions`                                   | `subscriptions`, `billing_webhook_events`                                                          | `auth0_org_id`, `billing_state`, `provider`, `provider_subscription_code`, `access_ends_at`, `payment_method_summary`                  |
+| `WorkspaceMembers` / `InviteEmployeeDialog` / `InviteAccept` | `/invitations`, `/accept-invite/:token`, `/org-members`          | `invitations`, `org_members` (+ Amazon SNS / Auth0)                                                | `(auth0_org_id, id)` PK, `email`, `phone_number`, `role`, `token`, `expires_at`, `invited_by`                                          |
+| `CampusZones` (`CampusZones.tsx`)                        | Direct RLS via `useDB()`                                         | `school_campus_zones`, `school_campus_zone_role_access`                                            | `(id, auth0_org_id)` UK, `site_id`, `zone_name`, `zone_type`, `center_lat/lng`, `radius_meters`, `polygon_coordinates`, `job_role_id`  |
+| `SchoolFleet` (`SchoolFleet.tsx`)                        | Direct RLS via `useDB()` + Edge Fn `vehicle-inspection-submit`   | `school_vehicles`, `school_driver_profiles`, `vehicle_inspections`, `vehicle_trips`                | `registration_number`, `telematics_provider`, `prdp_expiry`, `driver_signature_sha256`, `passed`, `status`                             |
+| `EducationConnect` (`EducationConnect.tsx`)              | Direct RLS via `useDB()` + Edge Fn `edadmin-sync`                | `school_mis_integrations`, `school_mis_integration_secrets`, `school_sync_logs`                    | `provider`, `connection_mode`, `credentials_encrypted` (service_role only), `records_synced`, `status`                                 |
+| _(External telematics)_                                  | Edge Fn `telematics-webhook` (HMAC-SHA256)                       | `school_vehicles`, `school_campus_zones`                                                           | `telematics_provider`, `telematics_unit_id`, `current_latitude`, `current_longitude`, `current_speed_kmh`                              |
+| `useAccessRequestApi`                                    | `/access-requests`                                               | _(dropped in v2 — 404 at runtime)_                                                                 | —                                                                                                                                      |
+| `DatabaseContext` (`useDB`)                              | `/supabase-token`                                                | _(all RLS-enabled tables & Edge Functions)_                                                        | Injects signed JWT with `org_id` + `sub`                                                                                               |
 
 ---
 
@@ -194,6 +213,22 @@ erDiagram
 
     organizations ||--o{ payroll_export_runs : "auth0_org_id"
     organizations ||--o{ audit_logs : "auth0_org_id"
+
+    organizations ||--o{ school_campus_zones : "auth0_org_id"
+    org_sites ||--o{ school_campus_zones : "site_id"
+    school_campus_zones ||--o{ org_attendance : "school_campus_zone_id"
+    school_campus_zones ||--o{ school_campus_zone_role_access : "zone_id"
+    org_roles ||--o{ school_campus_zone_role_access : "job_role_id"
+
+    organizations ||--o{ school_vehicles : "auth0_org_id"
+    org_members ||--o| school_driver_profiles : "auth0_user_id"
+    school_vehicles ||--o{ vehicle_inspections : "vehicle_id"
+    school_vehicles ||--o{ vehicle_trips : "vehicle_id"
+    vehicle_inspections ||--o{ vehicle_trips : "inspection_id"
+
+    organizations ||--o{ school_mis_integrations : "auth0_org_id"
+    school_mis_integrations ||--|| school_mis_integration_secrets : "integration_id"
+    organizations ||--o{ school_sync_logs : "auth0_org_id"
 ```
 
 ---
@@ -244,6 +279,7 @@ erDiagram
         text password_hash "revoked from PostgREST"
         boolean email_verified
         boolean phone_verified
+        text identity_provider "auth0|google-oauth2|sms"
         credential_status status
     }
     org_members {
@@ -263,7 +299,8 @@ erDiagram
         text tax_number
         text mobile_number
         text full_name "trigger synced from user_credentials"
-        text email "trigger synced from user_credentials"
+        text first_name "trigger synced from user_credentials"
+        text last_name "trigger synced from user_credentials"
     }
     subscriptions {
         text auth0_org_id PK "composite PK"
@@ -373,6 +410,7 @@ erDiagram
         numeric overtime
         uuid department_id FK
         uuid site_id FK
+        uuid school_campus_zone_id FK
     }
     org_leave_balances {
         text auth0_org_id PK "composite PK"
@@ -510,6 +548,109 @@ erDiagram
     support_tickets ||--o{ support_messages : ticket_id
 ```
 
+### School Operations, Fleet & Education Connect
+
+```mermaid
+erDiagram
+    school_campus_zones {
+        uuid id PK
+        text auth0_org_id FK "shared, (id, auth0_org_id) UK"
+        uuid site_id FK
+        text zone_name UK "(auth0_org_id, zone_name)"
+        text zone_type "perimeter|gate|boarding_house|sports_field|satellite_campus"
+        double center_lat
+        double center_lng
+        numeric radius_meters "50..500"
+        jsonb polygon_coordinates
+        boolean is_active
+    }
+    school_campus_zone_role_access {
+        uuid id PK
+        text auth0_org_id FK
+        uuid zone_id FK
+        uuid job_role_id FK "(auth0_org_id, zone_id, job_role_id) UK"
+    }
+    school_vehicles {
+        uuid id PK
+        text auth0_org_id FK "shared, (id, auth0_org_id) UK"
+        text registration_number UK
+        text fleet_number
+        text make_model
+        int passenger_capacity
+        text telematics_provider "cartrack|netstar|tracker|mix_telematics|manual|other"
+        text telematics_unit_id
+        date license_disc_expiry
+        date roadworthy_expiry
+        double current_latitude
+        double current_longitude
+        numeric current_speed_kmh
+    }
+    school_driver_profiles {
+        uuid id PK
+        text auth0_org_id FK
+        text auth0_user_id FK "(auth0_org_id, auth0_user_id) UK"
+        text driver_license_number
+        text[] license_codes
+        text prdp_number UK
+        date prdp_expiry
+        date child_protection_clearance_expires_at
+        text status "active|expired_prdp|suspended|off_duty"
+    }
+    vehicle_inspections {
+        uuid id PK
+        text auth0_org_id FK
+        uuid vehicle_id FK
+        text driver_user_id FK
+        text trip_type
+        text trip_name
+        numeric odometer_reading
+        text driver_signature_sha256 "SHA-256 hex digest"
+        boolean passed
+    }
+    vehicle_trips {
+        uuid id PK
+        text auth0_org_id FK
+        uuid vehicle_id FK
+        text driver_user_id FK
+        uuid inspection_id FK
+        text trip_name
+        timestamptz start_time
+        timestamptz end_time
+        int learners_onboard_count
+        text status "in_progress|completed|delayed|incident|rejected"
+    }
+    school_mis_integrations {
+        uuid id PK
+        text auth0_org_id FK "shared, (auth0_org_id, provider) UK"
+        text provider "ed_admin|d6_plus|adam|tes_engage|edupac|my_encore|custom_sftp"
+        text connection_mode "direct_api|webhook|file_exchange|hybrid"
+        text api_endpoint
+        text institution_code
+        text sync_frequency
+        text sync_status
+    }
+    school_mis_integration_secrets {
+        uuid integration_id PK "FK -> school_mis_integrations"
+        text auth0_org_id
+        text credentials_encrypted "service_role only"
+    }
+    school_sync_logs {
+        uuid id PK
+        text auth0_org_id FK
+        text provider
+        text direction "inbound|outbound"
+        int records_synced
+        text status "success|failed|partial"
+        int duration_ms
+    }
+
+    school_campus_zones ||--o{ school_campus_zone_role_access : zone_id
+    school_vehicles ||--o{ vehicle_inspections : vehicle_id
+    school_vehicles ||--o{ vehicle_trips : vehicle_id
+    vehicle_inspections ||--o{ vehicle_trips : inspection_id
+    school_mis_integrations ||--|| school_mis_integration_secrets : integration_id
+```
+
 ---
 
 ## 4. Context boundary (how identity reaches the DB)
@@ -530,9 +671,9 @@ sequenceDiagram
     API-->>AC: CurrentUserProfile { role, permissions, org, leave_balances }
 
     UI->>DC: useDB()
-    DC->>API: GET /supabase-token
-    API-->>DC: signed JWT { org_id, sub, role }
-    DC->>PG: PostgREST call with Bearer JWT
+    DC->>API: GET /api/supabase-token
+    API-->>DC: signed JWT { org_id, sub, role } (from post-login claim or minted fallback)
+    DC->>PG: PostgREST / Edge Function call with Bearer JWT
     Note over PG: auth0.current_org_id() = org_id<br/>auth0.current_user_id() = sub<br/>RLS filters every row
 ```
 
@@ -545,7 +686,7 @@ concrete set of schema columns. `AuthContext` supplies the **identity**
 (`auth0_org_id`, `auth0_user_id`, `role`, `permissions`); `DatabaseContext`
 supplies the **typed, RLS-scoped client** used for direct reads.
 
-| Consumer (hook)              | `AuthContext` field used     | `DatabaseContext` used | Schema columns reached (via API/RLS)                                                             |
+| Consumer (hook / page)        | `AuthContext` field used     | `DatabaseContext` used | Schema columns reached (via API/RLS)                                                             |
 | ---------------------------- | ---------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------ |
 | `useCurrentUser`             | `user.id`, `isAuthenticated` | –                      | `users.*`, `org_members.role`, `organizations.*`, `subscriptions.plan`, `org_leave_balances`     |
 | `useSites`                   | `user` (gate)                | `useDB()` (gate)       | `org_sites.id/site_name/department_id/lat/lng/geo_radius_m`                                      |
@@ -555,15 +696,16 @@ supplies the **typed, RLS-scoped client** used for direct reads.
 | `useRosterShifts`            | `user` (gate)                | –                      | `org_roster_shifts.*` (+ `org_members`, `org_sites`)                                             |
 | `useAttendanceRecords`       | `user` (gate)                | –                      | `org_attendance.*` + `users` + `org_departments`/`org_sites` names                               |
 | `useLeaveBalances`           | –                            | –                      | `org_leave_balances.leave_type/balance_days`                                                     |
-| `useComplianceCheck`         | `user` (gate)                | –                      | `org_attendance` (+ `org_shifts`) derived                                                        |
+| `useComplianceCheck`         | `user` (gate)                | –                      | `org_attendance`, `organizations.metadata.workRules`                                             |
 | `useForecasts` / `useAlerts` | `user` (gate)                | –                      | `labour_forecasts.*`, `labour_alerts.*`                                                          |
 | `usePayrollRuns`             | `user` (gate)                | –                      | `payroll_export_runs.*` (+ `org_attendance`, `org_members`)                                      |
 | `useSafety*`                 | `user` (gate)                | –                      | `safety_checklist_templates/_responses`, `incident_reports`                                      |
 | `useSupport*`                | `user` (gate)                | –                      | `support_tickets/_messages`, `csm_assignments`                                                   |
-| `useBilling`                 | `user` (gate)                | –                      | `subscriptions.*`, `billing_webhook_events.*`                                                    |
-| `useInvitations`             | `user` (gate)                | –                      | `invitations.*` (+ `org_members`, Amazon SNS)                                                    |
+| `WorkspaceBilling`           | `organization`               | –                      | `subscriptions.*`, `billing_webhook_events.*`                                                    |
+| `WorkspaceMembers`           | `user` (permissions)         | –                      | `invitations.*`, `org_members.*` (+ Amazon SNS)                                                  |
+| `CampusZones` / `SchoolFleet` / `EducationConnect` | `organization`, `user` | `useDB()`              | `school_campus_zones`, `school_vehicles`, `school_driver_profiles`, `vehicle_*`, `school_mis_*`  |
 | `AuthContext` (self)         | –                            | –                      | `/userinfo` → `users` + `org_members` + `organizations` + `subscriptions` + `org_leave_balances` |
-| `DatabaseContext` (self)     | –                            | issues client          | `/supabase-token` → signed JWT `{ org_id, sub, role }` for RLS                                   |
+| `DatabaseContext` (self)     | –                            | issues client          | `/supabase-token` → signed JWT `{ org_id, sub, role }` for RLS & Edge Functions                  |
 
 ```mermaid
 flowchart TB
@@ -572,15 +714,15 @@ flowchart TB
         DC["DatabaseContext<br/>TypedSupabaseClient(JWT)"]
     end
 
-    subgraph H["Hooks (consumers)"]
+    subgraph H["Hooks & Direct Pages (consumers)"]
         CU["useCurrentUser"]
         OD["useOrgData*"]
         FC["useForecasting*"]
         PR["usePayroll*"]
         SF["useSafety*"]
         SP["useSupport*"]
-        BL["useBilling*"]
-        IV["useInvitations*"]
+        WB["WorkspaceBilling / Members"]
+        SC["SchoolFleet / CampusZones /<br/>EducationConnect"]
     end
 
     subgraph K["Join keys"]
@@ -588,13 +730,13 @@ flowchart TB
         USR(["auth0_user_id"])
     end
 
-    AC --> CU & OD & FC & PR & SF & SP & BL & IV
-    DC --> OD
+    AC --> CU & OD & FC & PR & SF & SP & WB & SC
+    DC --> OD & SC
     AC --> ORG & USR
     DC --> ORG & USR
 
     ORG --> TBL["every table<br/>(tenant filter)"]
-    USR --> UTBL["per-user tables<br/>users, org_members, org_attendance,<br/>org_leave_balances, labour_alerts,<br/>safety_*, incident_reports, support_*"]
+    USR --> UTBL["per-user tables<br/>users, org_members, org_attendance,<br/>org_leave_balances, labour_alerts,<br/>safety_*, incident_reports, support_*,<br/>school_driver_profiles, vehicle_*"]
 ```
 
 ---
@@ -610,22 +752,22 @@ flowchart LR
             AUTH["AuthContext<br/>useAuth()"]
             DB["DatabaseContext<br/>useDB()"]
         end
-        subgraph HK["Hooks"]
+        subgraph HK["Hooks & Pages"]
             OAPI["useOrgApi.apiFetch()"]
-            DATA["useCurrentUser · useOrgData<br/>useForecasting · usePayroll<br/>useSafety · useSupport"]
+            DATA["useCurrentUser · useOrgData<br/>useForecasting · usePayroll<br/>useSafety · useSupport · School pages"]
         end
         RQ["React Query cache<br/>(queryKeys)"]
     end
 
-    subgraph EDGE["Express API — service_role"]
-        SESS["/session · /userinfo · /login"]
+    subgraph EDGE["Express API (Cloudflare Worker / Node) — service_role"]
+        SESS["/session · /userinfo · /api/login"]
         TOK["/supabase-token"]
         REST["/org-* · /labour-* · /payroll-*<br/>/safety/* · /support/*"]
     end
 
-    subgraph PGDB["Supabase Postgres"]
+    subgraph PGDB["Supabase Postgres & Edge Functions"]
         RLS{{"RLS gate<br/>auth0.current_org_id() = org_id<br/>auth0.current_user_id() = sub"}}
-        TABLES[("22 tenant tables<br/>keyed on auth0_org_id<br/>(+ auth0_user_id)")]
+        TABLES[("31 tenant tables<br/>keyed on auth0_org_id<br/>(+ auth0_user_id)")]
     end
 
     PAGES --> AUTH & DB & DATA
@@ -654,10 +796,10 @@ flowchart LR
 
 ### Notes
 
-- **`useOrgApi`** is the shared transport — every data hook calls its `apiFetch`, which sends the session cookie (`credentials: 'include'`). It touches no table directly.
-- **Port defaults:** Frontend runs on `http://localhost:5173` (Vite) and backend on `http://localhost:3000` (Express API).
+- **`useOrgApi`** is the shared transport — Express data hooks and workspace pages call its `apiFetch`, which sends the session cookie (`credentials: 'include'`). It touches no table directly.
+- **Runtime & ports:** In production, Cloudflare Workers (`worker/index.ts`, `wrangler.jsonc`) serves the Vite `./dist` SPA via `ASSETS` and runs the Express 5 API via `cloudflare:node` `httpServerHandler`. Locally, Vite runs on `http://localhost:5173` and Express runs on `http://localhost:3000` (or `npm run worker:dev` for Wrangler emulation).
 - **`org_attendance`** has RLS enabled but _no direct-read policy_, so the client cannot read it via `useDB()`; it is served only through the service-role Express `/org-attendance` endpoint (see [useOrgData.ts](../src/hooks/useOrgData.ts#L74-L90)).
-- **`user_credentials.password_hash`** is never exposed through PostgREST (column-level `revoke`); only the Auth0 custom-DB scripts and Express (service_role) read it.
-- **Identity sync trigger:** `trg_sync_org_members_identity` automatically propagates full name, first name, last name, and email from `user_credentials` down to `org_members`.
-- **Dual identifiers:** Users, credentials, and invitations support both E.164 phone numbers and email addresses. Phone invites trigger transactional SMS via Amazon SNS.
+- **`user_credentials.password_hash`** and **`school_mis_integration_secrets`** are never exposed through PostgREST (column/table `revoke`); only `service_role` (Express / Edge Functions) and Auth0 custom-DB scripts access them.
+- **Identity sync trigger:** `trg_sync_org_members_identity` automatically propagates `full_name`, `first_name`, and `last_name` from `user_credentials` down to `org_members`.
+- **Dual identifiers & federated identity:** Users, credentials, and invitations support both E.164 phone numbers and email addresses, plus federated Google OAuth2 and Passwordless SMS logins (`user_credentials.identity_provider`). Phone invites trigger transactional SMS via Amazon SNS.
 - **`useAccessRequestApi`** targets a feature removed in v2; its endpoints 404.

@@ -86,12 +86,13 @@ and 9 (flexible identifiers).
     invitation. They insert into `public.invitations` using `phone_number`,
     build `{appBaseUrl}/accept-invite/{token}`, and send the link with
     `sendSms`.
-  - `GET /api/invitations/token/:token` is public because the invitee is not
+  - `GET /api/accept-invite/:token` is public because the invitee is not
     yet authenticated.
-- `src/pages/InviteAccept.tsx`: Handles `/accept-invite/:token`, resolves the token,
-  and calls `login({ auth0OrgId })` → `/api/login?organization=...` for
-  Universal Login signup. The route is added in `src/App.tsx` alongside a backward-compatible
-  redirect from `/invite/:token` to `/accept-invite/:token`.
+- `src/pages/InviteAccept.tsx`: Handles `/accept-invite/:token`, resolves the token
+  via `GET /api/accept-invite/:token`, and calls `login({ auth0OrgId })` →
+  `/api/login?organization=...` for Universal Login signup. The route is added
+  in `src/App.tsx` alongside a backward-compatible redirect from
+  `/invite/:token` to `/accept-invite/:token`.
 - `src/pages/workspace/Members.tsx` and
   `src/components/employees/InviteEmployeeDialog.tsx`: Both invitation entry
   points include an Email/Phone toggle.
@@ -99,7 +100,7 @@ and 9 (flexible identifiers).
 ### Execution steps (yours to do)
 
 1. Add `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and optional
-   `AWS_SNS_SENDER_ID` to `.env.local` and the deployment environment.
+   `AWS_SNS_SENDER_ID` to `.dev.vars` (for `wrangler dev`), `.env` (for local Node/Express), and Cloudflare Workers / deployment secrets.
 2. Keep these separate from Part A's Action Secrets; the Express server cannot
    read Auth0 Dashboard secrets.
 3. Scope the IAM principal to `sns:Publish` only. It may reuse Part A's key or
@@ -158,20 +159,25 @@ green.
 
 The `post-login.js` and `post-user-registration.js` Auth0 Actions now forward
 `event.user.phone_number` with email to `POST /api/auth/sync`.
-`pre-user-registration.js` is unchanged because it is already
-identifier-agnostic.
+`pre-user-registration.js` enforces an organization/invitation context on
+interactive signups. Alongside this SMS integration, `auth0/actions/custom-email-provider.js`
+sends Auth0 emails via Resend, and `auth0/actions/account-linking.js` links
+verified `google-oauth2` logins onto existing `auth0|<uuid>` users.
+Passwordless `sms` and `google-oauth2` federated credentials are tracked via
+`user_credentials.identity_provider` (`supabase/migrations/20261102120000_identity_provider.sql`).
 
 ## 7. Verification checklist
 
 1. In the Auth0 Dashboard, use **Phone Provider** → **Send Test Message** to
    validate Part A.
-2. In production, set `OIDC_BASE_URL` to the canonical HTTPS app origin (not
-   localhost). `BASE_URL` and `APP_URL`, when present, must name that same
-   origin because they are fallbacks for public invitation links and OIDC
-   callbacks (defaulting to `http://localhost:5173` in local development).
-   Set `VITE_APP_URL` to the browser app origin for cross-origin API deployments;
-   leave `VITE_API_URL` unset for Vercel's same-origin `/api` deployment, or set
-   it to `http://localhost:3000/api` for a split local setup.
+2. In production (Cloudflare Workers via `wrangler.jsonc`), set `APP_BASE_URL`
+   to the canonical HTTPS app origin (`https://www.easyops.co.za`) and configure
+   `OIDC_BASE_URL` / `BASE_URL` / `APP_URL` to match that same origin when set,
+   because `server/app.ts` uses `APP_BASE_URL ?? BASE_URL` for OIDC callbacks
+   and CORS while `server/routes/invitations.ts` uses `OIDC_BASE_URL ?? BASE_URL ?? APP_URL`
+   for public invitation links (both default to `http://localhost:5173` locally).
+   Leave `VITE_API_URL` unset for same-origin `/api` deployments (Cloudflare Workers
+   or Vercel), or set it to `http://localhost:3000/api` for a split local setup.
 3. Invite a real user by phone from the Members or Team Members page and
    confirm that the SMS arrives with a working `/accept-invite/:token` link. Open it
    in a fresh browser session and verify its assets load from `/assets/*`, not

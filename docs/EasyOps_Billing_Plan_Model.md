@@ -17,7 +17,7 @@ Currency: ZAR (VAT-inclusive display, 15% VAT). Billing provider: Paystack.
 | Pro          | 100                | R18               | R49    | **R1,849**             | R18,490                          | R20 / employee           |
 | Enterprise   | 250+ (contracted)  | from R16 (volume) | Custom | **POA** (from ~R4,500) | Annual contract                  | Negotiated               |
 
-> **Implemented in codebase:** Annual billing incorporates 2 months free (~17% discount) across all paid tiers: Starter R2,490/yr, Growth R6,990/yr, Pro R18,490/yr. This is active in `src/components/PricingSection.tsx` and throughout billing routes.
+> **Implemented in codebase:** Annual billing copy and pricing tiers (Starter R2,490/yr, Growth R6,990/yr, Pro R18,490/yr) are defined in `src/components/PricingSection.tsx`, and `server/lib/paystack.ts` resolves monthly and annual Paystack plan codes via `PAYSTACK_PLAN_STARTER`, `PAYSTACK_PLAN_GROWTH`, `PAYSTACK_PLAN_PRO`, `PAYSTACK_PLAN_STARTER_ANNUAL`, `PAYSTACK_PLAN_GROWTH_ANNUAL`, and `PAYSTACK_PLAN_PRO_ANNUAL`. Note that `server/routes/billing.ts` currently starts hosted Paystack checkout for `starter`, `growth`, and `pro` monthly plan codes (`getPaystackPlanCode(subscription.plan)`).
 
 ---
 
@@ -68,9 +68,9 @@ Currency: ZAR (VAT-inclusive display, 15% VAT). Billing provider: Paystack.
 | SSO (SAML/OIDC)                                           | `sso`                  | —            | —       | —        | —      | ✓          |
 | Custom integrations / private cloud                       | `custom_integrations`  | —            | —       | —        | —      | ✓          |
 
-**Support SLA (first response):** Trial 48h (email) · Starter 24h · Growth 12h · Pro 4h · Enterprise 2h (24/7 for urgent).
+**Support SLA (first response / resolution):** In the live codebase (`src/lib/feature-flags.ts` `SUPPORT_SLA_TIERS` and `supabase/functions/support-ticket/index.ts`), implemented SLA targets are: Trial `48h / 168h` · Starter `24h / 120h` · Growth `8h / 72h` · Pro `4h / 48h` · Enterprise `2h / 24h`.
 
-> **Implemented:** Plan tiers have been normalized to `'trial' | 'starter' | 'growth' | 'pro' | 'enterprise'` in the PostgreSQL `org_plan` enum, Supabase types, and frontend interfaces.
+> **Implemented:** Plan tiers have been normalized to `'trial' | 'starter' | 'growth' | 'pro' | 'enterprise'` in the PostgreSQL `org_plan` enum, Supabase types, and frontend interfaces (`subscription_status` also uses `'trial'` via migration `20260820120000_subscription_status_trial_label.sql`). In runtime enforcement (`src/lib/feature-flags.ts`, `server/routes/labour-forecasting.ts`, `server/routes/payroll-export.ts`, and `server/routes/safety.ts`), full Labour Forecasting (`labour_forecasting`), Payroll Export Pro (`payroll_export_pro`), and Safety Ops (`safety_ops`) are currently gated to `pro` and `enterprise`.
 
 ---
 
@@ -354,14 +354,17 @@ CREATE TABLE IF NOT EXISTS public.billing_webhook_events (
 );
 ```
 
-### Entitlement Enforcement
+### Entitlement & Billing Implementation (`server/routes/billing.ts` & `server/lib/auth-middleware.ts`)
 
-1. **`requireOperationalAccess` Middleware:** In `server/lib/auth-middleware.ts`, all operational API routes (`/api/org-*`, `/api/compliance`, `/api/labour-*`, `/api/payroll-export`, `/api/safety/*`, `/api/support/*`) are guarded. An organization has operational access if:
-   - Its plan is `trial` and `access_ends_at` (or `trial_ends_at`) is in the future (or not set), OR
-   - Its `billing_state` is `active`, OR
-   - Its `billing_state` is `trial` with unexpired `access_ends_at`.
-2. **Onboarding & Invitations Grace:** Team invitations (`/api/invitations`) and initial onboarding setup (`/api/onboarding`) are intentionally exempted from the hard payment gate so organization admins can invite members during initial setup before billing is finalized.
-3. **Webhook Verification:** Paystack webhooks (`POST /api/billing/webhooks/paystack`) verify the raw request bytes against `process.env.PAYSTACK_SECRET_KEY` using HMAC-SHA512 (`x-paystack-signature` header) before processing subscription activations, cancellations, and renewals.
+1. **`requireOperationalAccess` Middleware:** In `server/lib/auth-middleware.ts`, all operational API routes (`/api/org-*`, `/api/compliance*`, `/api/labour-*`, `/api/payroll-export/*`, `/api/safety/*`, `/api/support/*`, `/api/user-credentials/*`) are guarded. An organization has operational access if:
+   - `billing_state === 'active'`, OR
+   - `billing_state === 'past_due'` (grace period), OR
+   - `billing_state === 'trial'` and `access_ends_at` is null, OR
+   - `access_ends_at` is in the future (`access_ends_at > now()`).
+2. **Onboarding Trial Activation (`POST /api/onboarding/complete`):** Calls the `complete_onboarding(p_org_id, p_payload, p_trial_days)` PostgreSQL RPC (`supabase/migrations/20260821120000_complete_onboarding_trial.sql`), using `BILLING_TRIAL_DAYS` (5–7 days, default `7`).
+3. **Onboarding & Invitations Grace:** Team invitations (`POST /api/invitations`), billing routes (`/api/billing/*`, `/api/subscriptions`), and initial onboarding setup (`/api/onboarding/complete`) are mounted outside `operationalRouter` so organization admins can invite members and complete setup/checkout before billing is finalized.
+4. **Checkout & Management Endpoints (`server/routes/billing.ts`):** `GET /api/billing/summary`, `POST /api/billing/checkout`, `POST /api/billing/verify-checkout`, and `POST /api/billing/manage-payment`.
+5. **Webhook Verification (`POST /api/billing/webhooks/paystack`):** Verifies raw request bytes against `PAYSTACK_SECRET_KEY` using HMAC-SHA512 (`x-paystack-signature`), enforces idempotency via `billing_webhook_events`, and currently handles `charge.success`, `invoice.payment_failed`, `invoice.update` (`status === 'success'`), and `subscription.disable`.
 
 ---
 
