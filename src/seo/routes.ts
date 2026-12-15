@@ -84,8 +84,9 @@ export const NOT_FOUND_SEO: RouteSeo = {
   index: false,
 }
 
-export const resolveSeo = (pathname: string): RouteSeo & { path: string } => {
-  const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
+export const resolveSeo = (rawPathname: string): RouteSeo & { path: string } => {
+  const clean = rawPathname.split(/[?#]/)[0] || '/'
+  const path = clean.length > 1 ? clean.replace(/\/+$/, '') : clean
 
   if (NOINDEX_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`))) {
     return { ...DEFAULT_SEO, index: false, path }

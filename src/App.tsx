@@ -1,6 +1,6 @@
 ﻿import { lazy, Suspense } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import RouteSeo from './components/RouteSeo'
 import { Toaster as Sonner } from './components/ui/sonner'
 import { TooltipProvider } from './components/ui/tooltip'
@@ -60,6 +60,14 @@ const NavigateToInvite = () => {
   return <Navigate to={`/accept-invite/${encodeURIComponent(token ?? '')}`} replace />
 }
 
+const RedirectToLogin = () => {
+  const { pathname, search } = useLocation()
+  const target = `${pathname}${search}`
+  const safeReturnTo = target.startsWith('/') && !target.startsWith('//') ? target : '/app'
+  const params = new URLSearchParams({ returnTo: safeReturnTo })
+  return <Navigate to={`/login?${params.toString()}`} replace />
+}
+
 const MarketingRoutes = () => (
   <Suspense fallback={<DashboardLoader />}>
     <Routes>
@@ -82,6 +90,7 @@ const MarketingRoutes = () => (
       <Route path="/schools" element={<Schools />} />
       <Route path="/partner" element={<BecomePartner />} />
       <Route path="/error" element={<NotFound />} />
+      <Route path="*" element={<NotFound />} />
     </Routes>
   </Suspense>
 )
@@ -94,7 +103,7 @@ const WorkspaceShell = () => {
   }
 
   if (!isAuthenticated || !user || !organization) {
-    return <Navigate to="/login" replace />
+    return <RedirectToLogin />
   }
 
   return (
