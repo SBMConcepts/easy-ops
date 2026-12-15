@@ -7,18 +7,18 @@ import { createClient } from '@supabase/supabase-js'
 import type { Database } from '../types/supabase.js'
 
 function createSupabaseAdminClient() {
-  const SUPABASE_URL = process.env.SUPABASE_URL
+  const SUPABASE_DATABASE_URL = process.env.SUPABASE_DATABASE_URL
   const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY
 
-  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+  if (!SUPABASE_DATABASE_URL || !SUPABASE_ANON_KEY) {
     const missing = [
-      ...(!SUPABASE_URL ? ['SUPABASE_URL'] : []),
+      ...(!SUPABASE_DATABASE_URL ? ['SUPABASE_DATABASE_URL'] : []),
       ...(!SUPABASE_ANON_KEY ? ['SUPABASE_ANON_KEY '] : []),
     ]
     throw new Error(`Missing Supabase environment variable(s): ${missing.join(', ')}.`)
   }
 
-  return createClient<Database>(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  return createClient<Database>(SUPABASE_DATABASE_URL, SUPABASE_ANON_KEY, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
