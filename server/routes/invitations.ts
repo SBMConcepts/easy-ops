@@ -17,8 +17,8 @@ const router = Router()
 function appBaseUrl(): string {
   const configuredUrl =
     process.env.OIDC_BASE_URL ??
+    process.env.APP_BASE_URL ??
     process.env.BASE_URL ??
-    process.env.APP_URL ??
     'http://localhost:5173'
   const url = new URL(configuredUrl)
 

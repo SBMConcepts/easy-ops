@@ -16,7 +16,7 @@ interface DemoModalProps {
 
 const COMPANY_SIZES = ['1–10', '11–50', '51–200', '201–500', '500+'] as const
 
-const API_BASE = (import.meta.env.VITE_API_URL ?? '/api').replace(/\/$/, '')
+const API_BASE = (import.meta.env.VITE_API_URL?.trim() || '/api').replace(/\/$/, '')
 
 /** Modal form for requesting a product demo, posting to the demo-request API. */
 export default function DemoModal({ isOpen, onClose }: DemoModalProps) {

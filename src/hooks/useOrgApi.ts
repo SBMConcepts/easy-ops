@@ -20,7 +20,7 @@ interface ApiFetchOptions extends RequestInit {
   requireAuth?: boolean
 }
 
-/** Fetch wrapper for the Express API: resolves `VITE_API_URL`, sends the session cookie, and throws {@link ApiError} on non-2xx/204 responses. */
+/** Fetch wrapper for the Express API: resolves `APP_BASE_URL`, sends the session cookie, and throws {@link ApiError} on non-2xx/204 responses. */
 export function useOrgApi() {
   const apiFetch = useCallback(
     async <T = unknown>(path: string, options: ApiFetchOptions = {}): Promise<T> => {
@@ -31,7 +31,7 @@ export function useOrgApi() {
         reqHeaders.set('Content-Type', 'application/json')
       }
 
-      const apiBase = (import.meta.env.VITE_API_URL ?? '/api').replace(/\/$/, '')
+      const apiBase = (import.meta.env.VITE_API_URL?.trim() || '/api').replace(/\/$/, '')
 
       const response = await fetch(`${apiBase}/${path.replace(/^\//, '')}`, {
         ...rest,
