@@ -12,8 +12,9 @@
     "build:server": "tsc --project server/tsconfig.json",
     "test:tenant-isolation": "tsx --test server/tests/org-attendance.tenant-isolation.test.ts",
     "preview": "vite preview",
+    "cf-typegen": "wrangler types",
     "worker:dev": "npm run build && wrangler dev",
-    "worker:deploy": "npm run build && wrangler deploy --env production"
+    "worker:dry-run": "npm run build && wrangler deploy --dry-run"
   },
   "dependencies": {
     "@auth0/auth0-react": "^2.18.0",
@@ -51,7 +52,6 @@
     "tailwindcss": "^4.3.0",
     "tw-animate-css": "^1.4.0",
     "vite": "^8.4.3",
-    "wrangler": "^4.173.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -78,7 +78,8 @@
     "tsx": "^4.22.3",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.75.0",
-    "vite-plugin-externalize-deps": "^0.10.0"
+    "vite-plugin-externalize-deps": "^0.10.0",
+    "wrangler": "^4.173.1"
   },
   "overrides": {
     "vite-plugin-externalize-deps": {

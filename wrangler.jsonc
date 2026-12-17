@@ -3,16 +3,16 @@
   "name": "easy-ops",
   "account_id": "a2abace3cef7345452a99f6ef49b5be7",
   "main": "worker/index.ts",
-  "preview_urls": true,
-  "workers_dev": true,
   // httpServerHandler (cloudflare:node) requires nodejs_compat and a date >= 2025-09-01
   "compatibility_date": "2026-12-15",
   "compatibility_flags": [
     "nodejs_compat"
   ],
+  "upload_source_maps": true,
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,
+    "redact_query_string": false,
     "logs": {
       "enabled": true,
       "head_sampling_rate": 1,
@@ -21,8 +21,8 @@
     },
     "traces": {
       "enabled": false,
-      "persist": true,
-      "head_sampling_rate": 1
+      "head_sampling_rate": 1,
+      "persist": true
     }
   },
   "assets": {
@@ -34,50 +34,42 @@
       "/api/*"
     ]
   },
-  "env": {
-    "production": {
-      "name": "easy-ops",
-      "routes": [
-        {
-          "pattern": "*.easyops.co.za/*",
-          "custom_domain": true
-        },
-      ],
-      "vars": {
-        "APP_BASE_URL": "https://www.easyops.co.za",
-        "AUTH0_DB_CONNECTION_ID": "con_ImCDzRAwSWZ8a5cv",
-        "AUTH0_DB_CONNECTION_NAME": "Username-Password-Authentication",
-        "AUTH0_GOOGLE_CONNECTION": "google-oauth2",
-        "AUTH0_GOOGLE_CONNECTION_ID": "con_L8l7EzutMqRzAqDw",
-        "AUTH0_JWKS_URL": "https://easyops.us.auth0.com/.well-known/jwks.json",
-        "AUTH0_ORG_ADMIN_ROLE_ID": "rol_Fr1xsvzfJDspJe0I",
-        "AUTH0_ORG_MANAGER_ROLE_ID": "rol_x9K7utcfLYrRao6D",
-        "AUTH0_ORG_MEMBER_ROLE_ID": "rol_0k6fTuipZgaFVFIe",
-        "AUTH0_ORG_OWNER_ROLE_ID": "rol_OJJj1f1d1LUVMwtD",
-        "AUTH0_SCOPE": "openid profile email offline_access",
-        "BILLING_TRIAL_DAYS": "14",
-        "CLOUDFLARE_ACCOUNT_ID": "a2abace3cef7345452a99f6ef49b5be7",
-        "CLOUDFLARE_S3_API_ENDPOINT": "https://a2abace3cef7345452a99f6ef49b5be7.r2.cloudflarestorage.com",
-        "CLOUDFLARE_ZONE_ID": "f46c0335cace7b7ac0dba4597e0653c4",
-        "ENVIRONMENT": "production",
-        "PAYSTACK_CALLBACK_URL": "https://www.easyops.co.za/app/workspace/billing?checkout=complete",
-        "PAYSTACK_PLAN_ENTERPRISE": "PLN_260r7tuwmz2vicf",
-        "PAYSTACK_PLAN_GROWTH": "PLN_7k80qjacowu9ksv",
-        "PAYSTACK_PLAN_PRO": "PLN_260r7tuwmz2vicf",
-        "PAYSTACK_PLAN_STARTER": "PLN_7h1rk5t2hjnd4gz",
-        "PAYSTACK_PUBLIC_KEY": "pk_test_0812e0d30f253e8421ece2eacf5e7b485c76a4c9",
-        "PAYSTACK_SETUP_AMOUNT_CENTS": "100",
-        "PAYSTACK_WEBHOOK_URL": "https://www.easyops.co.za/api/billing/webhooks/paystack",
-        "SUPABASE_DATABASE_URL": "postgresql://postgres:2hQunbia8sF8jSuO@db.mmpllukhcjwlwqgshudt.supabase.co:5432/postgres",
-        "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_qBGqKzt6Bb6Up4hQRkw9DA_nAyfr2Vq",
-        "SUPABASE_URL": "postgresql://postgres:2hQunbia8sF8jSuO@db.mmpllukhcjwlwqgshudt.supabase.co:5432/postgres",
-        "VITE_APP_URL": "https://www.easyops.co.za",
-        "VITE_AUTH0_DOMAIN": "easyops.us.auth0.com",
-        "VITE_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1tcGxsdWtoY2p3bHdxZ3NodWR0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIzMDc5MDYsImV4cCI6MjA5Nzg4MzkwNn0.sQjPF2Y9SoV55xv0GByr64xBbnRxtxhR4JJe261i4fg",
-        "VITE_SUPABASE_DATABASE_URL": "postgresql://postgres:2hQunbia8sF8jSuO@db.mmpllukhcjwlwqgshudt.supabase.co:5432/postgres",
-        "VITE_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_qBGqKzt6Bb6Up4hQRkw9DA_nAyfr2Vq",
-        "VITE_SUPABASE_URL": "postgresql://postgres:2hQunbia8sF8jSuO@db.mmpllukhcjwlwqgshudt.supabase.co:5432/postgres"
-      }
+  "preview_urls": true,
+  "workers_dev": true,
+  "routes": [
+    {
+      "pattern": "app.easyops.co.za",
+      "custom_domain": true
     }
+  ],
+  "vars": {
+    "APP_BASE_URL": "https://www.easyops.co.za",
+    "AUTH0_DB_CONNECTION_ID": "con_ImCDzRAwSWZ8a5cv",
+    "AUTH0_DB_CONNECTION_NAME": "Username-Password-Authentication",
+    "AUTH0_GOOGLE_CONNECTION": "google-oauth2",
+    "AUTH0_GOOGLE_CONNECTION_ID": "con_L8l7EzutMqRzAqDw",
+    "AUTH0_JWKS_URL": "https://easyops.us.auth0.com/.well-known/jwks.json",
+    "AUTH0_ORG_ADMIN_ROLE_ID": "rol_Fr1xsvzfJDspJe0I",
+    "AUTH0_ORG_MANAGER_ROLE_ID": "rol_x9K7utcfLYrRao6D",
+    "AUTH0_ORG_MEMBER_ROLE_ID": "rol_0k6fTuipZgaFVFIe",
+    "AUTH0_ORG_OWNER_ROLE_ID": "rol_OJJj1f1d1LUVMwtD",
+    "AUTH0_SCOPE": "openid profile email offline_access",
+    "BILLING_TRIAL_DAYS": "14",
+    "CLOUDFLARE_ACCOUNT_ID": "a2abace3cef7345452a99f6ef49b5be7",
+    "CLOUDFLARE_S3_API_ENDPOINT": "https://a2abace3cef7345452a99f6ef49b5be7.r2.cloudflarestorage.com",
+    "CLOUDFLARE_ZONE_ID": "f46c0335cace7b7ac0dba4597e0653c4",
+    "ENVIRONMENT": "production",
+    "PAYSTACK_CALLBACK_URL": "https://www.easyops.co.za/app/workspace/billing?checkout=complete",
+    "PAYSTACK_PLAN_ENTERPRISE": "PLN_260r7tuwmz2vicf",
+    "PAYSTACK_PLAN_GROWTH": "PLN_7k80qjacowu9ksv",
+    "PAYSTACK_PLAN_PRO": "PLN_260r7tuwmz2vicf",
+    "PAYSTACK_PLAN_STARTER": "PLN_7h1rk5t2hjnd4gz",
+    "PAYSTACK_SETUP_AMOUNT_CENTS": "100",
+    "PAYSTACK_WEBHOOK_URL": "https://www.easyops.co.za/api/billing/webhooks/paystack",
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_qBGqKzt6Bb6Up4hQRkw9DA_nAyfr2Vq",
+    "VITE_APP_URL": "https://www.easyops.co.za",
+    "VITE_AUTH0_DOMAIN": "easyops.us.auth0.com",
+    "VITE_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1tcGxsdWtoY2p3bHdxZ3NodWR0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIzMDc5MDYsImV4cCI6MjA5Nzg4MzkwNn0.sQjPF2Y9SoV55xv0GByr64xBbnRxtxhR4JJe261i4fg",
+    "VITE_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_qBGqKzt6Bb6Up4hQRkw9DA_nAyfr2Vq",
   }
 }
