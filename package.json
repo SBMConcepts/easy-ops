@@ -14,6 +14,7 @@
     "preview": "vite preview",
     "cf-typegen": "wrangler types",
     "worker:dev": "npm run build && wrangler dev",
+    "worker:deploy": "npm run build && wrangler deploy",
     "worker:dry-run": "npm run build && wrangler deploy --dry-run"
   },
   "dependencies": {
