@@ -67,6 +67,7 @@
     "PAYSTACK_SETUP_AMOUNT_CENTS": "100",
     "PAYSTACK_WEBHOOK_URL": "https://www.easyops.co.za/api/billing/webhooks/paystack",
     "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_qBGqKzt6Bb6Up4hQRkw9DA_nAyfr2Vq",
+    "SUPABASE_URL": "https://mmpllukhcjwlwqgshudt.supabase.co",
     "VITE_APP_URL": "https://www.easyops.co.za",
     "VITE_AUTH0_DOMAIN": "easyops.us.auth0.com",
     "VITE_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1tcGxsdWtoY2p3bHdxZ3NodWR0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIzMDc5MDYsImV4cCI6MjA5Nzg4MzkwNn0.sQjPF2Y9SoV55xv0GByr64xBbnRxtxhR4JJe261i4fg",
