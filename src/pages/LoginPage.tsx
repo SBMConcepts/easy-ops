@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
@@ -7,6 +7,19 @@ import BrandFull from '../assets/EasyOps Brand Logo and Name.png'
 import '../styles/loginpage.css'
 import TopNavBar from '@/components/TopNavBar'
 
+/**
+ * Marketing pages (/register, /get-started) are served from the Vercel site,
+ * not from the app origin. Keep this in sync with VITE_MARKETING_URL.
+ */
+const MARKETING_ORIGIN = import.meta.env.VITE_APP_URL ?? 'https://www.easyops.co.za'
+
+/**
+ * Only allow same-origin, absolute-path redirects. Blocks `//evil.com`,
+ * `https://evil.com` and anything else that would leave the app.
+ */
+const safeReturnTo = (raw: string | null): string =>
+  raw && raw.startsWith('/') && !raw.startsWith('//') ? raw : '/app'
+
 const LoginPage = () => {
   const { login, isAuthenticated, isLoading } = useAuth()
   const navigate = useNavigate()
@@ -14,15 +27,20 @@ const LoginPage = () => {
 
   const invitation = searchParams.get('invitation')
   const orgId = searchParams.get('organization') // Auth0 sends the org ID as 'organization' in the query params
+  const returnTo = safeReturnTo(searchParams.get('returnTo'))
 
+  // Escalate to the originally requested route (or the dashboard) once a session exists.
   useEffect(() => {
-    // Escalate to dashboard automatically if session exists
-    if (!isLoading && isAuthenticated) navigate('/app', { replace: true })
-  }, [isAuthenticated, isLoading, navigate])
+    if (!isLoading && isAuthenticated) navigate(returnTo, { replace: true })
+  }, [isAuthenticated, isLoading, navigate, returnTo])
 
+  // Catch inbound Auth0 invitation links and pass them natively into the Context provider.
+  // The ref stops a re-render (or an unstable `login` identity) from firing login() twice.
+  const invitationHandled = useRef(false)
   useEffect(() => {
-    // Catch inbound Auth0 invitation links and pass them natively into the Context provider
-    if (invitation) login({ auth0OrgId: orgId ?? undefined, invitation })
+    if (!invitation || invitationHandled.current) return
+    invitationHandled.current = true
+    login({ auth0OrgId: orgId ?? undefined, invitation })
   }, [invitation, orgId, login])
 
   if (isLoading || invitation) {
@@ -95,15 +113,21 @@ const LoginPage = () => {
                   </div>
                 </div>
 
-                {/* Option 2: Subscribe & Register */}
-                <button onClick={() => navigate('/register')} className="login-mode-btn">
+                {/* Option 2: Subscribe & Register — lives on the marketing site */}
+                <button
+                  onClick={() => window.location.assign(`${MARKETING_ORIGIN}/register`)}
+                  className="login-mode-btn"
+                >
                   <Sparkles className="login-mode-icon" size={24} />
                   <span className="login-mode-label">Sign Up</span>
                   <span className="login-mode-sub">Sign up for a new EasyOps workspace</span>
                 </button>
 
-                {/* Option 3: Request Access */}
-                <button onClick={() => navigate('/get-started')} className="login-mode-btn">
+                {/* Option 3: Request Access — lives on the marketing site */}
+                <button
+                  onClick={() => window.location.assign(`${MARKETING_ORIGIN}/get-started`)}
+                  className="login-mode-btn"
+                >
                   <UserPlus className="login-mode-icon" size={24} />
                   <span className="login-mode-label">Request Access</span>
                   <span className="login-mode-sub">

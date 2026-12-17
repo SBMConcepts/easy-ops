@@ -17,5 +17,17 @@
       "source": "/((?!api/|assets/).*)",
       "headers": [{ "key": "Cache-Control", "value": "no-store, must-revalidate" }]
     }
+  ],
+  "redirects": [
+    {
+      "source": "/app/:path*",
+      "destination": "https://app.easyops.co.za/app/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "https://app.easyops.co.za/api/:path*",
+      "permanent": false
+    }
   ]
 }

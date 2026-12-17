@@ -11,7 +11,7 @@ function shouldRejectUnauthorizedTls(): boolean {
     return false
   }
   if (flag === 'true' || flag === '1') return true
-  return process.env.NODE_ENV !== 'development' && process.env.NODE_ENV !== 'test'
+  return process.env.NODE_ENV !== 'development' && process.env.NODE_ENV !== 'production'
 }
 
 function getPool(): Pool {

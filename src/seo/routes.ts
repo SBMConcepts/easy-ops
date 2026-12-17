@@ -1,4 +1,8 @@
-export const SITE_URL = 'https://www.easyops.co.za'
+/**
+ * Canonical origin for all indexable pages. The app itself lives on
+ * app.easyops.co.za and is never indexed, so every canonical points here.
+ */
+export const SITE_URL = import.meta.env.VITE_APP_URL ?? 'https://www.easyops.co.za'
 
 export interface RouteSeo {
   title: string
@@ -44,6 +48,11 @@ export const ROUTE_SEO: Record<string, RouteSeo> = {
     description:
       'Join EasyOps and help build workforce management software for South African businesses.',
   },
+  '/schools': {
+    title: 'EasyOps for Schools | EasyOps',
+    description:
+      'Workforce management for South African schools: staff attendance, rosters, leave and payroll exports in one place.',
+  },
   '/privacy': {
     title: 'Privacy Policy | EasyOps',
     description:
@@ -68,6 +77,33 @@ export const ROUTE_SEO: Record<string, RouteSeo> = {
   },
 }
 
+/**
+ * Auth and invite screens: never indexed, but they still deserve a real title
+ * instead of inheriting the homepage one.
+ */
+export const AUTH_SEO: Record<string, RouteSeo> = {
+  '/login': {
+    title: 'Log in | EasyOps',
+    description: DEFAULT_SEO.description,
+    index: false,
+  },
+  '/register': {
+    title: 'Create your workspace | EasyOps',
+    description: DEFAULT_SEO.description,
+    index: false,
+  },
+  '/reset-password': {
+    title: 'Reset password | EasyOps',
+    description: DEFAULT_SEO.description,
+    index: false,
+  },
+  '/accept-invite': {
+    title: 'Accept your invitation | EasyOps',
+    description: DEFAULT_SEO.description,
+    index: false,
+  },
+}
+
 /** Path prefixes that must never be indexed (private or transient screens). */
 export const NOINDEX_PREFIXES = [
   '/app',
@@ -76,6 +112,7 @@ export const NOINDEX_PREFIXES = [
   '/reset-password',
   '/accept-invite',
   '/invite',
+  '/error',
 ]
 
 export const NOT_FOUND_SEO: RouteSeo = {
@@ -87,6 +124,10 @@ export const NOT_FOUND_SEO: RouteSeo = {
 export const resolveSeo = (rawPathname: string): RouteSeo & { path: string } => {
   const clean = rawPathname.split(/[?#]/)[0] || '/'
   const path = clean.length > 1 ? clean.replace(/\/+$/, '') : clean
+
+  // Auth screens first, so they get a specific title rather than the homepage one.
+  const auth = AUTH_SEO[path]
+  if (auth) return { ...auth, path }
 
   if (NOINDEX_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`))) {
     return { ...DEFAULT_SEO, index: false, path }

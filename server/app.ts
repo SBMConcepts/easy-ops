@@ -67,11 +67,11 @@ function getOidcMiddleware(): ReturnType<typeof auth> {
       process.env.BASE_URL ??
       'http://localhost:5173'
     ).trim()
-    const auth0Domain = (process.env.AUTH0_DOMAIN ?? '')
+    const auth0Domain = (process.env.VITE_AUTH0_DOMAIN ?? '')
       .replace(/^https?:\/\//, '')
       .replace(/\/$/, '')
       .trim()
-    const clientID = (process.env.AUTH0_CLIENT_ID ?? process.env.AUTH0_CLIENT_ID ?? '').trim()
+    const clientID = (process.env.AUTH0_CLIENT_ID ?? process.env.VITE_AUTH0_CLIENT_ID ?? '').trim()
     const secret = (process.env.AUTH0_SYNC_SECRET ?? process.env.AUTH0_SYNC_SECRET ?? '').trim()
     const clientSecret = (
       process.env.AUTH0_CLIENT_SECRET ??
@@ -99,7 +99,7 @@ function getOidcMiddleware(): ReturnType<typeof auth> {
       issuerBaseURL: `https://${auth0Domain}`,
       authorizationParams: {
         response_type: 'code',
-        audience: process.env.AUTH0_AUDIENCE,
+        audience: process.env.VITE_AUTH0_AUDIENCE,
         scope: 'openid profile email offline_access',
       },
       routes: {

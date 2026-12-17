@@ -88,9 +88,7 @@ export function getPaystackPlanCode(plan: string): string {
     starter: process.env.PAYSTACK_PLAN_STARTER,
     growth: process.env.PAYSTACK_PLAN_GROWTH,
     pro: process.env.PAYSTACK_PLAN_PRO,
-    starter_annual: process.env.PAYSTACK_PLAN_STARTER_ANNUAL,
-    growth_annual: process.env.PAYSTACK_PLAN_GROWTH_ANNUAL,
-    pro_annual: process.env.PAYSTACK_PLAN_PRO_ANNUAL,
+    enterprise: process.env.PAYSTACK_PLAN_ENTERPRISE,
   }
   const planCode = planCodes[plan]
   if (!planCode) {

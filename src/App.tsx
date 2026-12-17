@@ -1,4 +1,4 @@
-﻿import { lazy, Suspense } from 'react'
+﻿import { lazy, Suspense, useEffect } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import RouteSeo from './components/RouteSeo'
@@ -8,6 +8,27 @@ import AppLayout from './components/AppLayout'
 import ProtectedRoute from './components/ProtectedRoute'
 import { useAuth, AuthProvider } from './contexts/AuthContext'
 import { DatabaseProvider } from './contexts/DatabaseContext'
+
+const APP_ORIGIN = import.meta.env.VITE_APP_URL ?? 'https://app.easyops.co.za'
+const MARKETING_ORIGIN = import.meta.env.VITE_MARKETING_URL ?? 'https://www.easyops.co.za'
+const isAppHost = () => window.location.hostname === new URL(APP_ORIGIN).hostname
+
+const ExternalRedirect = ({ to }: { to: string }) => {
+  useEffect(() => {
+    window.location.replace(to)
+  }, [to])
+  return <DashboardLoader />
+}
+
+const ToApp = () => {
+  const { pathname, search, hash } = useLocation()
+  return <ExternalRedirect to={`${APP_ORIGIN}${pathname}${search}${hash}`} />
+}
+
+const ToMarketing = () => {
+  const { pathname, search, hash } = useLocation()
+  return <ExternalRedirect to={`${MARKETING_ORIGIN}${pathname}${search}${hash}`} />
+}
 
 const CheckIn = lazy(() => import('./pages/CheckIn'))
 const Compliance = lazy(() => import('./pages/Compliance'))
@@ -67,6 +88,20 @@ const RedirectToLogin = () => {
   const params = new URLSearchParams({ returnTo: safeReturnTo })
   return <Navigate to={`/login?${params.toString()}`} replace />
 }
+
+const AppHostRoutes = () => (
+  <Suspense fallback={<DashboardLoader />}>
+    <Routes>
+      <Route index element={<Navigate to="/app" replace />} />
+      <Route path="/login" element={<Login />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
+      <Route path="/accept-invite/:token" element={<InviteAccept />} />
+      <Route path="/invite/:token" element={<NavigateToInvite />} />
+      <Route path="/error" element={<NotFound />} />
+      <Route path="*" element={<ToMarketing />} />
+    </Routes>
+  </Suspense>
+)
 
 const MarketingRoutes = () => (
   <Suspense fallback={<DashboardLoader />}>
@@ -267,8 +302,8 @@ const App = () => (
           <BrowserRouter>
             <RouteSeo />
             <Routes>
-              <Route path="/app/*" element={<WorkspaceShell />} />
-              <Route path="/*" element={<MarketingRoutes />} />
+              <Route path="/app/*" element={isAppHost() ? <WorkspaceShell /> : <ToApp />} />
+              <Route path="/*" element={isAppHost() ? <AppHostRoutes /> : <MarketingRoutes />} />
             </Routes>
           </BrowserRouter>
         </TooltipProvider>
