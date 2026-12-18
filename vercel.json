@@ -1,33 +1,51 @@
 {
-  "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api" },
-    { "source": "/app", "destination": "/index.html" },
-    { "source": "/(.*)", "destination": "/index.html" },
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "cleanUrls": true,
+  "trailingSlash": false,
+  "redirects": [
     {
-      "source": "/api/:path*",
-      "destination": "/api/index.js"
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "easyops.co.za"
+        }
+      ],
+      "destination": "https://www.easyops.co.za/:path*",
+      "permanent": true
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/((?!api/|_next/|_static/|[\\w-]+\\.\\w+).*)",
+      "destination": "/index.html"
     }
   ],
   "headers": [
     {
-      "source": "/assets/(.*)",
-      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
-    },
-    {
-      "source": "/((?!api/|assets/).*)",
-      "headers": [{ "key": "Cache-Control", "value": "no-store, must-revalidate" }]
-    }
-  ],
-  "redirects": [
-    {
-      "source": "/app/:path*",
-      "destination": "https://app.easyops.co.za/app/:path*",
-      "permanent": true
-    },
-    {
-      "source": "/api/:path*",
-      "destination": "https://app.easyops.co.za/api/:path*",
-      "permanent": false
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "X-XSS-Protection",
+          "value": "1; mode=block"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=31536000; includeSubDomains; preload"
+        }
+      ]
     }
   ]
 }
