@@ -19,8 +19,8 @@ export class SchoolAuthError extends Error {
 
 export async function authenticateSchoolRequest(req: Request): Promise<SchoolAuth> {
   const token = req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '')
-  const secret = Deno.env.get('SUPABASE_JWT_SECRET')
-  const supabaseUrl = Deno.env.get('SUPABASE_URL')
+  const secret = Deno.env.get('VITE_SUPABASE_JWT_SECRET')
+  const supabaseUrl = Deno.env.get('VITE_SUPABASE_URL')
   const anonKey = Deno.env.get('SUPABASE_ANON_KEY')
 
   if (!secret || !supabaseUrl || !anonKey) {

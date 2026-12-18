@@ -155,7 +155,7 @@ router.get(
     const window = Math.min(Math.max(Math.round(rawWindow), 7), 90)
     const siteId =
       typeof req.query.site_id === 'string' && req.query.site_id ? req.query.site_id : undefined
-    const supabaseUrl = process.env.SUPABASE_URL
+    const supabaseUrl = process.env.VITE_SUPABASE_URL
     const fnSecret = process.env.FORECAST_FN_SECRET
     if (!supabaseUrl || !fnSecret) {
       res.status(500).json({

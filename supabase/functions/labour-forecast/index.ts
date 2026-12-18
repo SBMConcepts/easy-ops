@@ -100,8 +100,8 @@ serve(async (req) => {
       return json({ error: 'Unauthorized' }, 401)
     }
 
-    const supabaseUrl = Deno.env.get('SUPABASE_URL')
-    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+    const supabaseUrl = Deno.env.get('VITE_SUPABASE_URL')
+    const serviceRoleKey = Deno.env.get('VITE_SUPABASE_SERVICE_ROLE_KEY')
     if (!supabaseUrl || !serviceRoleKey) {
       return json({ error: 'Forecast function is not configured.' }, 500)
     }
