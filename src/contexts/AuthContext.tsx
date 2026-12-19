@@ -1,280 +1,226 @@
 /* eslint-disable react-refresh/only-export-components */
+/* eslint-disable react-hooks/set-state-in-effect */
 import React, {
   createContext,
+  useCallback,
   useContext,
   useEffect,
-  useState,
-  useCallback,
   useMemo,
   useRef,
+  useState,
 } from 'react'
-import { useOrgApi } from '../hooks/useOrgApi'
 
 export type OrgRole = 'owner' | 'admin' | 'manager' | 'member'
 
-export interface UserProfile {
+export interface AuthUser {
   id: string
+  auth0_user_id: string
   email: string
   name: string
-  picture?: string
   role: OrgRole
-  auth0_user_id: string
+  auth0_org_id: string
 }
 
-export interface OrganizationDetails {
+export interface AuthOrganization {
   id: string
   auth0_org_id: string
   name: string
-  slug: string
-  status: 'active' | 'provisioning' | 'suspended'
-  created_at: string
-}
-
-interface SessionApiResponse {
-  isAuthenticated: boolean
-  user?: UserProfile
-  organization?: OrganizationDetails
+  status: string
+  plan?: string
 }
 
 export interface LoginOptions {
-  auth0OrgId?: string
-  invitation?: string
   returnTo?: string
-  connection?: string
+  screenHint?: 'signup' | 'login'
+  organization?: string
 }
 
 export interface LogoutOptions {
   returnTo?: string
 }
 
-export interface AuthContextType {
+interface SessionResponse {
+  authenticated: boolean
+  user?: AuthUser
+  organization?: AuthOrganization
+  permissions?: string[]
+}
+
+export interface AuthContextValue {
+  user: AuthUser | null
+  organization: AuthOrganization | null
+  permissions: readonly string[]
   isAuthenticated: boolean
   isLoading: boolean
-  user: UserProfile | null
-  organization: OrganizationDetails | null
-  activeOrgId: string | null
-  error: Error | null
-  login: (options?: LoginOptions) => Promise<void>
+  error: string | null
+  login: (options?: string | LoginOptions) => Promise<void>
   logout: (options?: LogoutOptions) => Promise<void>
-  refreshSession: () => Promise<SessionApiResponse | null>
+  refreshSession: () => Promise<void>
+  hasPermission: (permission: string) => boolean
 }
 
-const DEFAULT_RETURN_TO = '/dashboard'
-const AuthContext = createContext<AuthContextType | null>(null)
+const DEFAULT_RETURN_TO = '/app'
 
-function getSafeReturnTo(returnTo?: string): string {
-  if (
-    returnTo &&
-    returnTo.startsWith('/') &&
-    !returnTo.startsWith('//') &&
-    !returnTo.includes(':\\')
-  ) {
-    return returnTo
+function sanitizeReturnTo(urlParam: string | undefined): string {
+  if (!urlParam) return DEFAULT_RETURN_TO
+  const trimmed = urlParam.trim()
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.includes('\\')) {
+    return DEFAULT_RETURN_TO
   }
-  if (typeof window !== 'undefined') {
-    const current = `${window.location.pathname}${window.location.search}`
-    if (current.startsWith('/') && !current.startsWith('//') && !current.includes(':\\')) {
-      return current
+  try {
+    const baseOrigin =
+      typeof window !== 'undefined' ? window.location.origin : 'https://app.easyops.co.za'
+    const parsed = new URL(trimmed, baseOrigin)
+    if (parsed.origin !== baseOrigin) {
+      return DEFAULT_RETURN_TO
     }
+    return `${parsed.pathname}${parsed.search}${parsed.hash}` || DEFAULT_RETURN_TO
+  } catch {
+    return DEFAULT_RETURN_TO
   }
-  return DEFAULT_RETURN_TO
 }
 
-function resolveAuthEntryUrl(
-  endpoint: '/api/login' | '/api/logout',
-  params: URLSearchParams
-): string {
-  const env = typeof import.meta !== 'undefined' ? import.meta.env : undefined
-  const rawBase = (
-    env?.VITE_APP_BASE_URL?.trim() ||
-    env?.VITE_API_BASE_URL?.trim() ||
-    env?.APP_BASE_URL?.trim() ||
-    '/api'
-  ).replace(/\/+$/, '')
-
-  const query = params.toString()
-  const suffix = query ? `?${query}` : ''
-
-  if (/^https?:\/\//i.test(rawBase)) {
-    const origin = rawBase.replace(/\/api$/, '')
-    return `${origin}${endpoint}${suffix}`
-  }
-  return `${endpoint}${suffix}`
-}
+const AuthContext = createContext<AuthContextValue | undefined>(undefined)
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { apiFetch } = useOrgApi()
-
-  const [user, setUser] = useState<UserProfile | null>(null)
-  const [organization, setOrganization] = useState<OrganizationDetails | null>(null)
+  const [user, setUser] = useState<AuthUser | null>(null)
+  const [organization, setOrganization] = useState<AuthOrganization | null>(null)
+  const [permissions, setPermissions] = useState<readonly string[]>([])
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<Error | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
   const mountedRef = useRef(true)
 
+  const refreshSession = useCallback(async () => {
+    setIsLoading(true)
+    setError(null)
+
+    try {
+      const response = await fetch('/api/session', {
+        method: 'GET',
+        credentials: 'include',
+        cache: 'no-store',
+        headers: {
+          Accept: 'application/json',
+        },
+      })
+
+      if (!response.ok) {
+        if (response.status === 401) {
+          if (!mountedRef.current) return
+          setUser(null)
+          setOrganization(null)
+          setPermissions([])
+          setIsAuthenticated(false)
+          return
+        }
+        throw new Error(`Session check failed with status ${response.status}`)
+      }
+
+      const data = (await response.json()) as SessionResponse
+      if (!mountedRef.current) return
+
+      if (data.authenticated && data.user) {
+        setUser(data.user)
+        setOrganization(data.organization ?? null)
+        setPermissions(Array.isArray(data.permissions) ? data.permissions : [])
+        setIsAuthenticated(true)
+      } else {
+        setUser(null)
+        setOrganization(null)
+        setPermissions([])
+        setIsAuthenticated(false)
+      }
+    } catch (err: unknown) {
+      if (!mountedRef.current) return
+      console.error('[AuthContext] Failed to load session:', err)
+      setUser(null)
+      setOrganization(null)
+      setPermissions([])
+      setIsAuthenticated(false)
+      setError(err instanceof Error ? err.message : 'Unable to verify session.')
+    } finally {
+      if (mountedRef.current) {
+        setIsLoading(false)
+      }
+    }
+  }, [])
+
   useEffect(() => {
     mountedRef.current = true
+    void refreshSession()
     return () => {
       mountedRef.current = false
     }
+  }, [refreshSession])
+
+  const login = useCallback(async (options?: string | LoginOptions) => {
+    const normalized: LoginOptions =
+      typeof options === 'string' ? { returnTo: options } : (options ?? {})
+
+    const safeReturnTo = sanitizeReturnTo(normalized.returnTo)
+    const params = new URLSearchParams({ returnTo: safeReturnTo })
+
+    if (normalized.screenHint) {
+      params.set('screen_hint', normalized.screenHint)
+    }
+    if (normalized.organization?.trim()) {
+      params.set('organization', normalized.organization.trim())
+    }
+
+    const loginUrl = `/login?${params.toString()}`
+    window.location.assign(loginUrl)
   }, [])
 
-  const fetchSession = useCallback(
-    async (options?: {
-      showLoading?: boolean
-      signal?: AbortSignal
-    }): Promise<SessionApiResponse | null> => {
-      const showLoading = options?.showLoading ?? false
-      if (showLoading && mountedRef.current) {
-        setIsLoading(true)
-        setError(null)
-      }
+  const logout = useCallback(async (options?: LogoutOptions) => {
+    const safeReturnTo = sanitizeReturnTo(options?.returnTo ?? '/login')
+    const logoutUrl = `/logout?returnTo=${encodeURIComponent(safeReturnTo)}`
 
-      try {
-        const data = await apiFetch<SessionApiResponse>('/auth/session', {
-          method: 'GET',
-          onUnauthorized: 'null',
-          timeoutMs: 10_000,
-          signal: options?.signal,
-        })
-
-        if (!mountedRef.current || options?.signal?.aborted) return null
-
-        if (data?.isAuthenticated && data.user) {
-          setIsAuthenticated(true)
-          setUser(data.user)
-          setOrganization(data.organization ?? null)
-        } else {
-          setIsAuthenticated(false)
-          setUser(null)
-          setOrganization(null)
-        }
-
-        setError(null)
-        return data
-      } catch (err) {
-        if (!mountedRef.current || options?.signal?.aborted) return null
-        if (err instanceof DOMException && err.name === 'AbortError') return null
-
-        const normalized = err instanceof Error ? err : new Error('Failed to load session.')
-        setError(normalized)
-        setIsAuthenticated(false)
-        setUser(null)
-        setOrganization(null)
-        return null
-      } finally {
-        if (mountedRef.current && !options?.signal?.aborted) {
-          setIsLoading(false)
-        }
-      }
-    },
-    [apiFetch]
-  )
-
-  const refreshSession = useCallback(() => fetchSession({ showLoading: true }), [fetchSession])
-
-  useEffect(() => {
-    const controller = new AbortController()
-
-    void (async () => {
-      await fetchSession({ showLoading: false, signal: controller.signal })
-    })()
-
-    return () => {
-      controller.abort()
-    }
-  }, [fetchSession])
-
-  const login = useCallback(async (options: LoginOptions = {}): Promise<void> => {
-    if (typeof window === 'undefined') return
-
-    const params = new URLSearchParams({
-      returnTo: getSafeReturnTo(options.returnTo),
-    })
-
-    if (options.auth0OrgId) {
-      params.set('organization', options.auth0OrgId)
-    }
-    if (options.invitation) {
-      params.set('invitation', options.invitation)
-    }
-    if (options.connection) {
-      params.set('connection', options.connection)
-    }
-
-    window.location.assign(resolveAuthEntryUrl('/api/login', params))
-  }, [])
-
-  const logout = useCallback(async (options: LogoutOptions = {}): Promise<void> => {
-    if (typeof window === 'undefined') return
-
-    const params = new URLSearchParams({
-      returnTo: getSafeReturnTo(options.returnTo || '/'),
-    })
-
-    setIsAuthenticated(false)
     setUser(null)
     setOrganization(null)
-    window.location.assign(resolveAuthEntryUrl('/api/logout', params))
+    setPermissions([])
+    setIsAuthenticated(false)
+
+    window.location.assign(logoutUrl)
   }, [])
 
-  const activeOrgId = organization?.id ?? null
+  const hasPermission = useCallback(
+    (permission: string) => permissions.includes(permission),
+    [permissions]
+  )
 
-  const value = useMemo<AuthContextType>(
+  const value = useMemo<AuthContextValue>(
     () => ({
-      isAuthenticated,
-      isLoading,
       user,
       organization,
-      activeOrgId,
+      permissions,
+      isAuthenticated,
+      isLoading,
       error,
       login,
       logout,
       refreshSession,
+      hasPermission,
     }),
     [
-      isAuthenticated,
-      isLoading,
       user,
       organization,
-      activeOrgId,
+      permissions,
+      isAuthenticated,
+      isLoading,
       error,
       login,
       logout,
       refreshSession,
+      hasPermission,
     ]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
-const ROLE_RANK: Record<OrgRole, number> = {
-  member: 1,
-  manager: 2,
-  admin: 3,
-  owner: 4,
-}
-export function useAuthRole() {
-  const { user, organization } = useAuth()
-  const role: OrgRole = user?.role ?? 'member'
-  const rank = ROLE_RANK[role] ?? 1
-  const isSuspended = organization?.status === 'suspended'
 
-  const hasRoleAtLeast = useCallback(
-    (minimumRole: OrgRole) => !isSuspended && rank >= ROLE_RANK[minimumRole],
-    [isSuspended, rank]
-  )
-
-  return {
-    role,
-    isOwner: !isSuspended && role === 'owner',
-    isAdmin: !isSuspended && rank >= ROLE_RANK.admin,
-    isManager: !isSuspended && rank >= ROLE_RANK.manager,
-    isMember: !isSuspended && rank >= ROLE_RANK.member,
-    hasRoleAtLeast,
-  }
-}
-export function useAuth(): AuthContextType {
+export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext)
   if (!ctx) {
     throw new Error('useAuth must be used within an AuthProvider.')

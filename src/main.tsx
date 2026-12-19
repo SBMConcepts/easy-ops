@@ -1,33 +1,62 @@
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import App from './App.tsx'
-import './index.css'
-import { AuthProvider } from './contexts/AuthContext'
-import { DatabaseProvider } from './contexts/DatabaseContext'
+import React from 'react'
+import ReactDOM from 'react-dom/client'
+import { QueryClient, QueryClientProvider, QueryCache, MutationCache } from '@tanstack/react-query'
+import App from './App'
+import './styles/globals.css'
 
-// The Express backend is the confidential OAuth client (Regular Web App): it
-// runs the code exchange and owns the session cookie. The browser holds no
-// Auth0 tokens, so there is no Auth0Provider here — identity is read from the
-// backend session via AuthContext, and org_id rides in the server-side session.
+function isHttpStatus(error: unknown, statuses: readonly number[]): boolean {
+  if (typeof error !== 'object' || error === null) return false
+  const candidate = error as {
+    status?: unknown
+    statusCode?: unknown
+    response?: { status?: unknown }
+  }
+  const code = candidate.status ?? candidate.statusCode ?? candidate.response?.status
+  return typeof code === 'number' && statuses.includes(code)
+}
 
 const queryClient = new QueryClient({
+  queryCache: new QueryCache({
+    onError: (error, query) => {
+      if (import.meta.env.DEV) {
+        console.error('[Query Error]', query.queryKey, error)
+      }
+    },
+  }),
+  mutationCache: new MutationCache({
+    onError: (error, _variables, _context, mutation) => {
+      if (import.meta.env.DEV) {
+        console.error('[Mutation Error]', mutation.options.mutationKey ?? 'anonymous', error)
+      }
+    },
+  }),
   defaultOptions: {
     queries: {
-      retry: 1,
+      staleTime: 60 * 1000, // 1 minute
+      gcTime: 5 * 60 * 1000, // 5 minutes
       refetchOnWindowFocus: false,
+      retry: (failureCount, error) => {
+        if (isHttpStatus(error, [400, 401, 402, 403, 404, 409, 422])) {
+          return false
+        }
+        return failureCount < 1
+      },
+    },
+    mutations: {
+      retry: false,
     },
   },
 })
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
+const rootElement = document.getElementById('root')
+if (!rootElement) {
+  throw new Error('Root element #root not found in document.')
+}
+
+ReactDOM.createRoot(rootElement).render(
+  <React.StrictMode>
     <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <DatabaseProvider>
-          <App />
-        </DatabaseProvider>
-      </AuthProvider>
+      <App />
     </QueryClientProvider>
-  </StrictMode>
+  </React.StrictMode>
 )

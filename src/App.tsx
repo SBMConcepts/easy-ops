@@ -1,16 +1,56 @@
 ﻿import React, { useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
-import { LoginPage } from './pages/LoginPage'
-import DashboardRouter from './pages/dashboard/DashboardRouter'
+import { AuthProvider } from './contexts/AuthContext'
+import { DatabaseProvider } from './contexts/DatabaseContext'
 import ProtectedRoute from './components/ProtectedRoute'
 
+// Public Marketing & Feature Pages
+import IndexPage from './pages/Index'
+import SchoolsPage from './pages/Schools'
+import SchoolFleetPage from './pages/SchoolFleet'
+import EducationConnectPage from './pages/EducationConnect'
+
+// Public Auth & Onboarding Pages
+import LoginPage from './pages/LoginPage'
+import RegisterPage from './pages/Register'
+import OnboardingPage from './pages/Onboarding'
+import InviteAcceptPage from './pages/InviteAccept'
+import CheckInPage from './pages/CheckIn'
+
+// Authenticated Dashboard Router
+import DashboardRouter from './pages/dashboard/DashboardRouter'
+
 const APP_HOST = 'app.easyops.co.za'
-const APP_URL = (import.meta.env.VITE_APP_URL || `https://${APP_HOST}`).replace(/\/+$/, '')
+const RAW_APP_URL = (import.meta.env.VITE_APP_URL || `https://${APP_HOST}`)
+  .trim()
+  .replace(/\/+$/, '')
+
+function resolveAppOrigin(): { host: string; baseUrl: string } {
+  try {
+    const parsed = new URL(RAW_APP_URL)
+    return {
+      host: parsed.hostname,
+      baseUrl: parsed.origin,
+    }
+  } catch {
+    return {
+      host: APP_HOST,
+      baseUrl: `https://${APP_HOST}`,
+    }
+  }
+}
+
+const APP_ORIGIN = resolveAppOrigin()
 
 function isAppHost(): boolean {
   if (typeof window === 'undefined') return true
-  const hostname = window.location.hostname.toLowerCase()
-  return hostname === APP_HOST || hostname === 'localhost' || hostname === '127.0.0.1'
+  const { hostname } = window.location
+  return (
+    hostname === APP_ORIGIN.host ||
+    hostname === APP_HOST ||
+    hostname === 'localhost' ||
+    hostname === '127.0.0.1'
+  )
 }
 
 interface OriginGuardProps {
@@ -18,55 +58,68 @@ interface OriginGuardProps {
 }
 
 /**
- * Ensures application routes only execute on app.easyops.co.za.
- * Cross-origin attempts are replaced via window.location.replace().
+ * Origin Guard: Redirects app route attempts (/app/*, /workspace/*) on marketing origins
+ * over to app.easyops.co.za using full window replacement.
  */
 const OriginGuard: React.FC<OriginGuardProps> = ({ children }) => {
   const location = useLocation()
+  const isAppRoute =
+    location.pathname.startsWith('/app') || location.pathname.startsWith('/workspace')
 
   useEffect(() => {
-    if (!isAppHost()) {
-      const targetUrl = `${APP_URL}${location.pathname}${location.search}${location.hash}`
-      if (targetUrl !== window.location.href) {
-        window.location.replace(targetUrl)
-      }
-    }
-  }, [location])
+    if (typeof window === 'undefined') return
+    if (!isAppRoute || isAppHost()) return
 
-  if (!isAppHost()) {
-    return (
-      <div>
-        <p>Redirecting to EasyOps Application Portal...</p>
-      </div>
-    )
+    const targetUrl = `${APP_ORIGIN.baseUrl}${location.pathname}${location.search}`
+    if (window.location.href !== targetUrl) {
+      window.location.replace(targetUrl)
+    }
+  }, [isAppRoute, location.pathname, location.search])
+
+  if (isAppRoute && !isAppHost()) {
+    return null
   }
 
   return <>{children}</>
 }
 
-export function App(): React.ReactElement {
+export default function App() {
   return (
-    <BrowserRouter>
-      <OriginGuard>
-        <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route
-            path="/dashboard/*"
-            element={
-              <ProtectedRoute>
-                <DashboardRouter />
-              </ProtectedRoute>
-            }
-          />
-          {/* Legacy aliases so old links & returnTo defaults land on /dashboard */}
-          <Route path="/app/*" element={<Navigate to="/dashboard" replace />} />
-          <Route path="/workspace/*" element={<Navigate to="/dashboard" replace />} />
-          <Route path="/" element={<Navigate to="/dashboard" replace />} />
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
-        </Routes>
-      </OriginGuard>
-    </BrowserRouter>
+    <AuthProvider>
+      <DatabaseProvider>
+        <BrowserRouter>
+          <OriginGuard>
+            <Routes>
+              {/* Marketing & Feature Pages */}
+              <Route path="/" element={<IndexPage />} />
+              <Route path="/schools" element={<SchoolsPage />} />
+              <Route path="/school-fleet" element={<SchoolFleetPage />} />
+              <Route path="/education-connect" element={<EducationConnectPage />} />
+
+              {/* Public Auth & Onboarding */}
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/register" element={<RegisterPage />} />
+              <Route path="/onboarding" element={<OnboardingPage />} />
+              <Route path="/accept-invite" element={<InviteAcceptPage />} />
+              <Route path="/check-in" element={<CheckInPage />} />
+
+              {/* Protected Workspace & Dashboard */}
+              <Route
+                path="/app/*"
+                element={
+                  <ProtectedRoute>
+                    <DashboardRouter />
+                  </ProtectedRoute>
+                }
+              />
+              <Route path="/workspace/*" element={<Navigate to="/app" replace />} />
+
+              {/* Fallback */}
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </OriginGuard>
+        </BrowserRouter>
+      </DatabaseProvider>
+    </AuthProvider>
   )
 }
-
-export default App
