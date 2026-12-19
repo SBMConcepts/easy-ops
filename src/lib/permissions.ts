@@ -1,77 +1,51 @@
-// Frontend mirror of the server permission catalog (server/lib/permissions.ts).
-// The runtime list of a user's granted scopes is delivered by GET /api/userinfo
-// (derived from the DB-authoritative role), and gated in the UI via
-// useAuthRole().hasPermission(). Keep this union in sync with the server.
+export type OrgRole = 'owner' | 'admin' | 'manager' | 'member'
 
-export const ALL_PERMISSIONS = [
-  'read:org_members',
-  'write:org_members',
-  'delete:org_members',
-  'read:users',
-  'read:user_credentials',
-  'write:user_credentials',
-  'delete:user_credentials',
-  'read:organizations',
-  'write:organizations',
-  'delete:organizations',
-  'read:org_roles',
-  'write:org_roles',
-  'delete:org_roles',
-  'read:subscriptions',
-  'write:subscriptions',
-  'delete:subscriptions',
-  'read:org_sites',
-  'write:org_sites',
-  'delete:org_sites',
-  'read:org_departments',
-  'write:org_departments',
-  'delete:org_departments',
-  'read:org_attendance',
-  'write:org_attendance',
-  'delete:org_attendance',
-  'read:org_shifts',
-  'write:org_shifts',
-  'delete:org_shifts',
-  'read:org_roster_shifts',
-  'write:org_roster_shifts',
-  'delete:org_roster_shifts',
-  'read:org_leave',
-  'write:org_leave',
-  'delete:org_leave',
-  'read:labour_forecasts',
-  'write:labour_forecasts',
-  'delete:labour_forecasts',
-  'read:labour_alerts',
-  'write:labour_alerts',
-  'delete:labour_alerts',
-  'read:payroll_exports',
-  'write:payroll_exports',
-  'delete:payroll_exports',
-  'read:support_tickets',
-  'write:support_tickets',
-  'delete:support_tickets',
-  'read:support_messages',
-  'write:support_messages',
-  'delete:support_messages',
-  'read:csm_assignments',
-  'write:csm_assignments',
-  'delete:csm_assignments',
-  'read:safety_templates',
-  'write:safety_templates',
-  'delete:safety_templates',
-  'read:safety_checklists',
-  'write:safety_checklists',
-  'delete:safety_checklists',
-  'read:incident_reports',
-  'write:incident_reports',
-  'delete:incident_reports',
-  'read:invitations',
-  'write:invitations',
-  'delete:invitations',
-  'read:audit_logs',
-  'write:audit_logs',
-  'delete:audit_logs',
-] as const
+export type Permission =
+  | 'read:attendance'
+  | 'write:attendance'
+  | 'read:roster'
+  | 'write:roster'
+  | 'read:leave'
+  | 'write:leave'
+  | 'read:compliance'
+  | 'write:invitations'
+  | 'manage:billing'
+  | 'manage:organization'
+  | 'manage:sites'
 
-/** A single `resource:action` scope drawn from {@link ALL_PERMISSIONS}. Keep in sync with server/lib/permissions.ts. */
-export type Permission = (typeof ALL_PERMISSIONS)[number]
+export const ROLE_PERMISSIONS: Record<OrgRole, readonly Permission[]> = {
+  owner: [
+    'read:attendance',
+    'write:attendance',
+    'read:roster',
+    'write:roster',
+    'read:leave',
+    'write:leave',
+    'read:compliance',
+    'write:invitations',
+    'manage:billing',
+    'manage:organization',
+    'manage:sites',
+  ],
+  admin: [
+    'read:attendance',
+    'write:attendance',
+    'read:roster',
+    'write:roster',
+    'read:leave',
+    'write:leave',
+    'read:compliance',
+    'write:invitations',
+    'manage:sites',
+  ],
+  manager: [
+    'read:attendance',
+    'write:attendance',
+    'read:roster',
+    'write:roster',
+    'read:leave',
+    'write:leave',
+    'read:compliance',
+  ],
+  member: ['read:attendance', 'read:roster', 'read:leave'],
+} as const
