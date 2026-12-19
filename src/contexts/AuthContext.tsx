@@ -1,62 +1,59 @@
-/* eslint-disable react-refresh/only-export-components */
 /* eslint-disable react-hooks/set-state-in-effect */
+/* eslint-disable react-refresh/only-export-components */
 import React, {
   createContext,
-  useCallback,
   useContext,
   useEffect,
+  useState,
+  useCallback,
   useMemo,
   useRef,
-  useState,
 } from 'react'
+import { useOrgApi } from '../hooks/useOrgApi'
 
 export type OrgRole = 'owner' | 'admin' | 'manager' | 'member'
 
-export interface AuthUser {
+export interface UserProfile {
   id: string
-  auth0_user_id: string
   email: string
   name: string
+  picture?: string
   role: OrgRole
   auth0_org_id: string
+  auth0_user_id: string
 }
 
-export interface AuthOrganization {
+export interface OrganizationDetails {
   id: string
   auth0_org_id: string
   name: string
-  status: string
-  plan?: string
+  slug: string
+  status: 'active' | 'provisioning' | 'suspended'
+  created_at?: string
+}
+
+interface SessionApiResponse {
+  isAuthenticated: boolean
+  user?: UserProfile
+  organization?: OrganizationDetails
 }
 
 export interface LoginOptions {
+  auth0OrgId?: string
+  invitation?: string
   returnTo?: string
-  screenHint?: 'signup' | 'login'
-  organization?: string
+  connection?: string
 }
 
-export interface LogoutOptions {
-  returnTo?: string
-}
-
-interface SessionResponse {
-  authenticated: boolean
-  user?: AuthUser
-  organization?: AuthOrganization
-  permissions?: string[]
-}
-
-export interface AuthContextValue {
-  user: AuthUser | null
-  organization: AuthOrganization | null
-  permissions: readonly string[]
+export interface AuthContextType {
   isAuthenticated: boolean
   isLoading: boolean
-  error: string | null
-  login: (options?: string | LoginOptions) => Promise<void>
-  logout: (options?: LogoutOptions) => Promise<void>
+  user: UserProfile | null
+  organization: OrganizationDetails | null
+  error: Error | null
+  login: (options?: LoginOptions) => Promise<void>
+  logout: (options?: { returnTo?: string }) => Promise<void>
   refreshSession: () => Promise<void>
-  hasPermission: (permission: string) => boolean
 }
 
 const DEFAULT_RETURN_TO = '/app'
@@ -80,15 +77,16 @@ function sanitizeReturnTo(urlParam: string | undefined): string {
   }
 }
 
-const AuthContext = createContext<AuthContextValue | undefined>(undefined)
+const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<AuthUser | null>(null)
-  const [organization, setOrganization] = useState<AuthOrganization | null>(null)
-  const [permissions, setPermissions] = useState<readonly string[]>([])
+  const { apiFetch } = useOrgApi()
+
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [user, setUser] = useState<UserProfile | null>(null)
+  const [organization, setOrganization] = useState<OrganizationDetails | null>(null)
+  const [error, setError] = useState<Error | null>(null)
 
   const mountedRef = useRef(true)
 
@@ -97,55 +95,49 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setError(null)
 
     try {
-      const response = await fetch('/api/session', {
+      const response: Response = await apiFetch('/api/session', {
         method: 'GET',
-        credentials: 'include',
         cache: 'no-store',
-        headers: {
-          Accept: 'application/json',
-        },
       })
 
       if (!response.ok) {
         if (response.status === 401) {
           if (!mountedRef.current) return
+          setIsAuthenticated(false)
           setUser(null)
           setOrganization(null)
-          setPermissions([])
-          setIsAuthenticated(false)
           return
         }
-        throw new Error(`Session check failed with status ${response.status}`)
+        throw new Error(`Session request failed with status ${response.status}`)
       }
 
-      const data = (await response.json()) as SessionResponse
+      const data = (await response.json()) as SessionApiResponse
       if (!mountedRef.current) return
 
-      if (data.authenticated && data.user) {
+      if (data.isAuthenticated && data.user) {
+        setIsAuthenticated(true)
         setUser(data.user)
         setOrganization(data.organization ?? null)
-        setPermissions(Array.isArray(data.permissions) ? data.permissions : [])
-        setIsAuthenticated(true)
       } else {
+        setIsAuthenticated(false)
         setUser(null)
         setOrganization(null)
-        setPermissions([])
-        setIsAuthenticated(false)
       }
     } catch (err: unknown) {
       if (!mountedRef.current) return
-      console.error('[AuthContext] Failed to load session:', err)
+      const normalizedError =
+        err instanceof Error ? err : new Error('Unable to load authentication session.')
+      console.error('[AuthContext] refreshSession error:', normalizedError)
+      setIsAuthenticated(false)
       setUser(null)
       setOrganization(null)
-      setPermissions([])
-      setIsAuthenticated(false)
-      setError(err instanceof Error ? err.message : 'Unable to verify session.')
+      setError(normalizedError)
     } finally {
       if (mountedRef.current) {
         setIsLoading(false)
       }
     }
-  }, [])
+  }, [apiFetch])
 
   useEffect(() => {
     mountedRef.current = true
@@ -155,72 +147,49 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [refreshSession])
 
-  const login = useCallback(async (options?: string | LoginOptions) => {
-    const normalized: LoginOptions =
-      typeof options === 'string' ? { returnTo: options } : (options ?? {})
-
-    const safeReturnTo = sanitizeReturnTo(normalized.returnTo)
+  const login = useCallback(async (options?: LoginOptions) => {
+    const safeReturnTo = sanitizeReturnTo(options?.returnTo)
     const params = new URLSearchParams({ returnTo: safeReturnTo })
 
-    if (normalized.screenHint) {
-      params.set('screen_hint', normalized.screenHint)
+    if (options?.auth0OrgId?.trim()) {
+      params.set('organization', options.auth0OrgId.trim())
     }
-    if (normalized.organization?.trim()) {
-      params.set('organization', normalized.organization.trim())
+    if (options?.invitation?.trim()) {
+      params.set('invitation', options.invitation.trim())
+    }
+    if (options?.connection?.trim()) {
+      params.set('connection', options.connection.trim())
     }
 
-    const loginUrl = `/login?${params.toString()}`
-    window.location.assign(loginUrl)
+    window.location.assign(`/login?${params.toString()}`)
   }, [])
 
-  const logout = useCallback(async (options?: LogoutOptions) => {
+  const logout = useCallback(async (options?: { returnTo?: string }) => {
     const safeReturnTo = sanitizeReturnTo(options?.returnTo ?? '/login')
-    const logoutUrl = `/logout?returnTo=${encodeURIComponent(safeReturnTo)}`
-
+    setIsAuthenticated(false)
     setUser(null)
     setOrganization(null)
-    setPermissions([])
-    setIsAuthenticated(false)
-
-    window.location.assign(logoutUrl)
+    window.location.assign(`/logout?returnTo=${encodeURIComponent(safeReturnTo)}`)
   }, [])
 
-  const hasPermission = useCallback(
-    (permission: string) => permissions.includes(permission),
-    [permissions]
-  )
-
-  const value = useMemo<AuthContextValue>(
+  const value = useMemo<AuthContextType>(
     () => ({
-      user,
-      organization,
-      permissions,
       isAuthenticated,
       isLoading,
+      user,
+      organization,
       error,
       login,
       logout,
       refreshSession,
-      hasPermission,
     }),
-    [
-      user,
-      organization,
-      permissions,
-      isAuthenticated,
-      isLoading,
-      error,
-      login,
-      logout,
-      refreshSession,
-      hasPermission,
-    ]
+    [isAuthenticated, isLoading, user, organization, error, login, logout, refreshSession]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 
-export function useAuth(): AuthContextValue {
+export function useAuth(): AuthContextType {
   const ctx = useContext(AuthContext)
   if (!ctx) {
     throw new Error('useAuth must be used within an AuthProvider.')
