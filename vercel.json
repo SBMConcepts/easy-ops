@@ -8,10 +8,40 @@
       "has": [
         {
           "type": "host",
-          "value": "easyops.co.za"
+          "value": "www.easyops.co.za"
         }
       ],
-      "destination": "https://www.easyops.co.za/:path*",
+      "destination": "https://easyops.co.za/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/app/:path*",
+      "destination": "https://app.easyops.co.za/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/login",
+      "destination": "https://app.easyops.co.za/login",
+      "permanent": true
+    },
+    {
+      "source": "/reset-password",
+      "destination": "https://app.easyops.co.za/reset-password",
+      "permanent": true
+    },
+    {
+      "source": "/accept-invite/:path*",
+      "destination": "https://app.easyops.co.za/accept-invite/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/invite/:path*",
+      "destination": "https://app.easyops.co.za/invite/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/error",
+      "destination": "https://app.easyops.co.za/error",
       "permanent": true
     }
   ],
