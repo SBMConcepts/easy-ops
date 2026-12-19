@@ -5,12 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "build": "vite build",
     "preview": "vite preview",
-    "worker:dev": "wrangler dev worker/index.ts",
+    "worker:dev": "wrangler dev worker/index.ts --port 8787",
     "worker:deploy": "npm run build && wrangler deploy",
     "worker:dry-run": "npm run build && wrangler deploy --dry-run",
     "cf-typegen": "wrangler types",
-    "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0"
+    "lint": "eslint . --report-unused-disable-directives --max-warnings 0"
   },
   "dependencies": {
     "@auth0/auth0-react": "^2.2.4",
