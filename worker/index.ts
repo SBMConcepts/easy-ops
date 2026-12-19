@@ -17,6 +17,13 @@ function hydrateProcessEnv(env: WorkerEnv | undefined): void {
     }
   }
 }
+function getSessionSecret(env: { AUTH0_SESSION_SECRET?: string }): string {
+  const secret = env.AUTH0_SESSION_SECRET?.trim()
+  if (!secret) {
+    throw new Error('AUTH0_SESSION_SECRET must be set in production')
+  }
+  return secret
+}
 
 async function getHandler(env: WorkerEnv | undefined): Promise<WorkerFetchHandler> {
   hydrateProcessEnv(env)
