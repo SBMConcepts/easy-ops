@@ -5,30 +5,62 @@ import path from 'path'
 
 export default defineConfig({
   base: '/',
+  cacheDir: 'node_modules/.vite',
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
-      '@': path.resolve(import.meta.dirname, './src'),
+      '@': path.resolve(__dirname, './src'),
     },
   },
   server: {
+    port: 5173,
     proxy: {
+      // Forward API requests to local Wrangler worker (port 8787)
       '/api': {
-        target: 'http://localhost:3000',
+        target: 'http://localhost:8787',
         changeOrigin: true,
+        configure: (proxy) => {
+          proxy.on('proxyRes', (proxyRes, req) => {
+            if (req.url?.startsWith('/api/auth')) {
+              proxyRes.headers['cache-control'] = 'no-store'
+            }
+          })
+        },
+      },
+      // Forward OIDC authentication endpoints (/auth/*) to local Wrangler worker
+      '/auth': {
+        target: 'http://localhost:8787',
+        changeOrigin: true,
+        configure: (proxy) => {
+          proxy.on('proxyRes', (proxyRes) => {
+            proxyRes.headers['cache-control'] = 'no-store'
+          })
+        },
       },
     },
   },
   build: {
-    chunkSizeWarningLimit: 2000,
-    rolldownOptions: {
+    outDir: 'dist',
+    emptyOutDir: true,
+    chunkSizeWarningLimit: 1000,
+    rollupOptions: {
       output: {
-        codeSplitting: {
-          groups: [
-            { name: 'react', test: /node_modules[\\/](react|react-dom|react-router-dom)[\\/]/ },
-            { name: 'charts', test: /node_modules[\\/](recharts|d3-[^\\/]+)[\\/]/ },
-            { name: 'vendor', test: /node_modules/ },
-          ],
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined
+          if (
+            id.includes('/react/') ||
+            id.includes('/react-dom/') ||
+            id.includes('/react-router-dom/')
+          ) {
+            return 'react'
+          }
+          if (id.includes('/recharts/')) {
+            return 'charts'
+          }
+          if (id.includes('/@supabase/')) {
+            return 'supabase'
+          }
+          return undefined
         },
       },
     },

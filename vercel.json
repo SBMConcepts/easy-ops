@@ -15,39 +15,51 @@
       "permanent": true
     },
     {
+      "source": "/app",
+      "has": [{ "type": "host", "value": "easyops.co.za" }],
+      "destination": "https://app.easyops.co.za/dashboard",
+      "permanent": true
+    },
+    {
       "source": "/app/:path*",
+      "has": [{ "type": "host", "value": "easyops.co.za" }],
       "destination": "https://app.easyops.co.za/:path*",
       "permanent": true
     },
     {
       "source": "/login",
+      "has": [{ "type": "host", "value": "easyops.co.za" }],
       "destination": "https://app.easyops.co.za/login",
       "permanent": true
     },
     {
       "source": "/reset-password",
+      "has": [{ "type": "host", "value": "easyops.co.za" }],
       "destination": "https://app.easyops.co.za/reset-password",
       "permanent": true
     },
     {
       "source": "/accept-invite/:path*",
+      "has": [{ "type": "host", "value": "easyops.co.za" }],
       "destination": "https://app.easyops.co.za/accept-invite/:path*",
       "permanent": true
     },
     {
       "source": "/invite/:path*",
+      "has": [{ "type": "host", "value": "easyops.co.za" }],
       "destination": "https://app.easyops.co.za/invite/:path*",
       "permanent": true
     },
     {
       "source": "/error",
+      "has": [{ "type": "host", "value": "easyops.co.za" }],
       "destination": "https://app.easyops.co.za/error",
       "permanent": true
     }
   ],
   "rewrites": [
     {
-      "source": "/((?!api/|_next/|_static/|[\\w-]+\\.\\w+).*)",
+      "source": "/((?!api/|auth/|_next/|_static/|assets/|[\\w-]+\\.\\w+).*)",
       "destination": "/index.html"
     }
   ],
@@ -55,27 +67,22 @@
     {
       "source": "/(.*)",
       "headers": [
-        {
-          "key": "X-Content-Type-Options",
-          "value": "nosniff"
-        },
-        {
-          "key": "X-Frame-Options",
-          "value": "DENY"
-        },
-        {
-          "key": "X-XSS-Protection",
-          "value": "1; mode=block"
-        },
-        {
-          "key": "Referrer-Policy",
-          "value": "strict-origin-when-cross-origin"
-        },
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
         {
           "key": "Strict-Transport-Security",
           "value": "max-age=31536000; includeSubDomains; preload"
         }
       ]
+    },
+    {
+      "source": "/assets/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    },
+    {
+      "source": "/(api|auth)/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "no-store, no-cache, must-revalidate" }]
     }
   ]
 }
