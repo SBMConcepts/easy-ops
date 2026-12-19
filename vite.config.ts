@@ -40,24 +40,25 @@ export default defineConfig({
     },
   },
   build: {
-    outDir: 'dist',
+    outDir: './dist',
     emptyOutDir: true,
     chunkSizeWarningLimit: 1000,
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (!id.includes('node_modules')) return undefined
+          const normalized = id.replace(/\\/g, '/')
+          if (!normalized.includes('/node_modules/')) return undefined
           if (
-            id.includes('/react/') ||
-            id.includes('/react-dom/') ||
-            id.includes('/react-router-dom/')
+            normalized.includes('/react/') ||
+            normalized.includes('/react-dom/') ||
+            normalized.includes('/react-router-dom/')
           ) {
             return 'react'
           }
-          if (id.includes('/recharts/')) {
+          if (normalized.includes('/recharts/')) {
             return 'charts'
           }
-          if (id.includes('/@supabase/')) {
+          if (normalized.includes('/@supabase/')) {
             return 'supabase'
           }
           return undefined
