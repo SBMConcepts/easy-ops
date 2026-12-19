@@ -1,72 +1,65 @@
-/**
- * Auth0 Custom Database — CHANGE PASSWORD script (password reset)
- * Connection: Username-Password-Authentication (custom database)
- *
- * Replaces the bcrypt hash in public.user_credentials.
- * Signature is (identifier, newPassword, callback). Return callback(null, true)
- * when a row was updated.
- *
- * Sandbox globals used: configuration.
- */
-function changePassword(identifier, newPassword, callback) {
-  const bcrypt = require('bcrypt')
+function changePassword(email, newPassword, callback) {
   const { Client } = require('pg')
+  const bcrypt = require('bcrypt')
 
   const connectionString = configuration.SUPABASE_DATABASE_URL
   if (!connectionString) {
-    return callback(new Error('SUPABASE_DATABASE_URL is not configured for this connection.'))
+    return callback(new Error('Missing SUPABASE_DATABASE_URL in Auth0 connection settings.'))
   }
 
-  const normalized = String(identifier || '').trim()
-  if (!normalized) {
-    return callback(null, false)
+  const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : ''
+  const password = typeof newPassword === 'string' ? newPassword : ''
+
+  if (!normalizedEmail || !password) {
+    return callback(new ValidationError('invalid_payload', 'Email and new password are required.'))
   }
 
-  if (!newPassword) {
-    return callback(new Error('A new password is required.'))
+  const sslConfig =
+    configuration.DB_SSL_REJECT_UNAUTHORIZED === 'false'
+      ? { rejectUnauthorized: false }
+      : { rejectUnauthorized: true }
+
+  const client = new Client({
+    connectionString,
+    ssl: sslConfig,
+    connectionTimeoutMillis: 5000,
+  })
+
+  let settled = false
+  const done = (err, result) => {
+    if (settled) return
+    settled = true
+    client.end().catch(() => {})
+    return callback(err, result)
   }
 
-  let dsn
-  try {
-    dsn = new URL(connectionString)
-  } catch (e) {
-    return callback(new Error('SUPABASE_DATABASE_URL is malformed.'))
-  }
-
-  const rejectUnauthorized =
-    String(configuration.DB_SSL_REJECT_UNAUTHORIZED || '').toLowerCase() === 'true'
-
-  bcrypt.hash(newPassword, 12, function (hashErr, passwordHash) {
+  bcrypt.hash(password, 12, (hashErr, hash) => {
     if (hashErr) {
-      return callback(hashErr)
+      return done(hashErr)
     }
 
-    const client = new Client({
-      user: decodeURIComponent(dsn.username),
-      password: decodeURIComponent(dsn.password),
-      host: dsn.hostname,
-      port: dsn.port ? parseInt(dsn.port, 10) : 5432,
-      database: dsn.pathname.replace(/^\//, '') || 'postgres',
-      ssl: { rejectUnauthorized },
-    })
-
-    client.connect(function (connErr) {
-      if (connErr) {
-        return callback(connErr)
+    client.connect((connectErr) => {
+      if (connectErr) {
+        return done(connectErr)
       }
 
-      const sql =
-        'UPDATE public.user_credentials ' +
-        'SET password_hash = $2, updated_at = now() ' +
-        'WHERE (lower(email) = lower($1) OR mobile_number = $1) AND status <> $3 ' +
-        "AND identity_provider = 'auth0'"
+      const query = `
+        UPDATE user_credentials
+        SET password_hash = $1, updated_at = NOW()
+        WHERE LOWER(email) = $2
+        RETURNING id;
+      `
 
-      client.query(sql, [normalized, passwordHash, 'deleted'], function (queryErr, result) {
-        client.end()
+      client.query(query, [hash, normalizedEmail], (queryErr, result) => {
         if (queryErr) {
-          return callback(queryErr)
+          return done(queryErr)
         }
-        return callback(null, result.rowCount > 0)
+
+        if (!result.rows || result.rows.length === 0) {
+          return done(new ValidationError('user_not_found', 'User profile not found.'))
+        }
+
+        return done(null, true)
       })
     })
   })

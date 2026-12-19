@@ -1,61 +1,56 @@
-/**
- * Auth0 Custom Database — DELETE script (delete user)
- * Connection: Username-Password-Authentication (custom database)
- *
- * Deletes via public.users so FK cascades remove user_credentials and org_members
- * without leaving an orphaned PII row.
- *
- * Sandbox globals used: configuration.
- */
 function remove(id, callback) {
   const { Client } = require('pg')
 
   const connectionString = configuration.SUPABASE_DATABASE_URL
   if (!connectionString) {
-    return callback(new Error('SUPABASE_DATABASE_URL is not configured for this connection.'))
+    return callback(new Error('Missing SUPABASE_DATABASE_URL in Auth0 connection settings.'))
   }
 
-  const normalizedId = String(id || '')
-    .replace(/^auth0\|/, '')
-    .trim()
-  if (!normalizedId) {
-    return callback(null)
+  const identifier = typeof id === 'string' ? id.trim() : ''
+  if (!identifier) {
+    return callback(new ValidationError('invalid_payload', 'User identifier is required.'))
   }
 
-  let dsn
-  try {
-    dsn = new URL(connectionString)
-  } catch (e) {
-    return callback(new Error('SUPABASE_DATABASE_URL is malformed.'))
-  }
-
-  const rejectUnauthorized =
-    String(configuration.DB_SSL_REJECT_UNAUTHORIZED || '').toLowerCase() === 'true'
+  const sslConfig =
+    configuration.DB_SSL_REJECT_UNAUTHORIZED === 'false'
+      ? { rejectUnauthorized: false }
+      : { rejectUnauthorized: true }
 
   const client = new Client({
-    user: decodeURIComponent(dsn.username),
-    password: decodeURIComponent(dsn.password),
-    host: dsn.hostname,
-    port: dsn.port ? parseInt(dsn.port, 10) : 5432,
-    database: dsn.pathname.replace(/^\//, '') || 'postgres',
-    ssl: { rejectUnauthorized },
+    connectionString,
+    ssl: sslConfig,
+    connectionTimeoutMillis: 5000,
   })
 
-  client.connect(function (connErr) {
-    if (connErr) {
-      return callback(connErr)
+  let settled = false
+  const done = (err, result) => {
+    if (settled) return
+    settled = true
+    client.end().catch(() => {})
+    return callback(err, result)
+  }
+
+  client.connect((connectErr) => {
+    if (connectErr) {
+      return done(connectErr)
     }
 
-    const sql =
-      'DELETE FROM public.users ' +
-      'WHERE auth0_user_id = (SELECT auth0_user_id FROM public.user_credentials WHERE id = $1)'
+    const query = `
+      DELETE FROM user_credentials
+      WHERE id::text = $1 OR LOWER(email) = LOWER($1)
+      RETURNING id;
+    `
 
-    client.query(sql, [normalizedId], function (queryErr) {
-      client.end()
+    client.query(query, [identifier], (queryErr, result) => {
       if (queryErr) {
-        return callback(queryErr)
+        return done(queryErr)
       }
-      return callback(null)
+
+      if (!result.rows || result.rows.length === 0) {
+        return done(new ValidationError('user_not_found', 'User profile not found.'))
+      }
+
+      return done(null, true)
     })
   })
 }

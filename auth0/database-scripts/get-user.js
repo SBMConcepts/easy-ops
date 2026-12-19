@@ -1,75 +1,80 @@
-/**
- * Auth0 Custom Database — GET USER script
- * Connection: Username-Password-Authentication (custom database)
- *
- * Looks a user up by email OR phone number WITHOUT verifying a password.
- * Returns callback(null) when not found or soft-deleted.
- *
- * Sandbox globals used: configuration.
- */
-function getByEmail(identifier, callback) {
+function getByEmail(email, callback) {
   const { Client } = require('pg')
 
   const connectionString = configuration.SUPABASE_DATABASE_URL
   if (!connectionString) {
-    return callback(new Error('SUPABASE_DATABASE_URL is not configured for this connection.'))
+    return callback(new Error('Missing SUPABASE_DATABASE_URL in Auth0 connection settings.'))
   }
 
-  const normalized = String(identifier || '').trim()
-  if (!normalized) {
-    return callback(null)
+  if (typeof email !== 'string' || !email.trim()) {
+    return callback(null, null)
   }
 
-  let dsn
-  try {
-    dsn = new URL(connectionString)
-  } catch (e) {
-    return callback(new Error('SUPABASE_DATABASE_URL is malformed.'))
-  }
+  const normalizedEmail = email.trim().toLowerCase()
 
-  const rejectUnauthorized =
-    String(configuration.DB_SSL_REJECT_UNAUTHORIZED || '').toLowerCase() === 'true'
+  const sslConfig =
+    configuration.DB_SSL_REJECT_UNAUTHORIZED === 'false'
+      ? { rejectUnauthorized: false }
+      : { rejectUnauthorized: true }
 
   const client = new Client({
-    user: decodeURIComponent(dsn.username),
-    password: decodeURIComponent(dsn.password),
-    host: dsn.hostname,
-    port: dsn.port ? parseInt(dsn.port, 10) : 5432,
-    database: dsn.pathname.replace(/^\//, '') || 'postgres',
-    ssl: { rejectUnauthorized },
+    connectionString,
+    ssl: sslConfig,
+    connectionTimeoutMillis: 5000,
   })
 
-  client.connect(function (connErr) {
-    if (connErr) {
-      return callback(connErr)
+  let settled = false
+  const done = (err, profile) => {
+    if (settled) return
+    settled = true
+    client.end().catch(() => {})
+    return callback(err, profile)
+  }
+
+  client.connect((connectErr) => {
+    if (connectErr) {
+      return done(connectErr)
     }
 
-    const sql =
-      'SELECT id, auth0_org_id, auth0_user_id, email, mobile_number, full_name, email_verified, ' +
-      'phone_verified, status ' +
-      'FROM public.user_credentials WHERE (lower(email) = lower($1) OR mobile_number = $1) ' +
-      "AND identity_provider = 'auth0' LIMIT 1"
+    const query = `
+      SELECT
+        u.id,
+        u.email,
+        u.email_verified,
+        u.name,
+        om.org_id,
+        om.role
+      FROM user_credentials u
+      LEFT JOIN LATERAL (
+        SELECT org_id, role
+        FROM org_members
+        WHERE user_id = u.id
+        ORDER BY created_at ASC NULLS LAST
+        LIMIT 1
+      ) om ON true
+      WHERE LOWER(u.email) = $1
+      LIMIT 1;
+    `
 
-    client.query(sql, [normalized], function (queryErr, result) {
-      client.end()
+    client.query(query, [normalizedEmail], (queryErr, result) => {
       if (queryErr) {
-        return callback(queryErr)
+        return done(queryErr)
       }
 
-      const row = result.rows[0]
-      if (!row || row.status === 'deleted') {
-        return callback(null)
+      if (!result.rows || result.rows.length === 0) {
+        return done(null, null)
       }
 
-      return callback(null, {
-        user_id: row.id,
-        auth0_org_id: row.auth0_org_id,
-        auth0_user_id: row.auth0_user_id,
-        name: row.full_name || undefined,
-        email: row.email || undefined,
-        email_verified: row.email_verified === true,
-        phone_number: row.mobile_number || undefined,
-        phone_verified: row.phone_verified === true,
+      const user = result.rows[0]
+      return done(null, {
+        user_id: String(user.id),
+        email: user.email,
+        email_verified: Boolean(user.email_verified),
+        name: user.name || user.email,
+        app_metadata: {
+          default_org_id: user.org_id || null,
+          role: user.role || 'member',
+        },
       })
     })
   })

@@ -1,62 +1,57 @@
-/**
- * Auth0 Custom Database — VERIFY script (email verification)
- * Connection: Username-Password-Authentication (custom database)
- *
- * Marks a user's email as verified in public.user_credentials.
- * Signature is (email, callback). Return callback(null, true) on success.
- *
- * Sandbox globals used: configuration.
- */
 function verify(email, callback) {
   const { Client } = require('pg')
 
   const connectionString = configuration.SUPABASE_DATABASE_URL
   if (!connectionString) {
-    return callback(new Error('SUPABASE_DATABASE_URL is not configured for this connection.'))
+    return callback(new Error('Missing SUPABASE_DATABASE_URL in Auth0 connection settings.'))
   }
 
-  const normalizedEmail = String(email || '')
-    .trim()
-    .toLowerCase()
+  const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : ''
   if (!normalizedEmail) {
-    return callback(null, false)
+    return callback(new ValidationError('invalid_payload', 'Email is required.'))
   }
 
-  let dsn
-  try {
-    dsn = new URL(connectionString)
-  } catch (e) {
-    return callback(new Error('SUPABASE_DATABASE_URL is malformed.'))
-  }
-
-  const rejectUnauthorized =
-    String(configuration.DB_SSL_REJECT_UNAUTHORIZED || '').toLowerCase() === 'true'
+  const sslConfig =
+    configuration.DB_SSL_REJECT_UNAUTHORIZED === 'false'
+      ? { rejectUnauthorized: false }
+      : { rejectUnauthorized: true }
 
   const client = new Client({
-    user: decodeURIComponent(dsn.username),
-    password: decodeURIComponent(dsn.password),
-    host: dsn.hostname,
-    port: dsn.port ? parseInt(dsn.port, 10) : 5432,
-    database: dsn.pathname.replace(/^\//, '') || 'postgres',
-    ssl: { rejectUnauthorized },
+    connectionString,
+    ssl: sslConfig,
+    connectionTimeoutMillis: 5000,
   })
 
-  client.connect(function (connErr) {
-    if (connErr) {
-      return callback(connErr)
+  let settled = false
+  const done = (err, result) => {
+    if (settled) return
+    settled = true
+    client.end().catch(() => {})
+    return callback(err, result)
+  }
+
+  client.connect((connectErr) => {
+    if (connectErr) {
+      return done(connectErr)
     }
 
-    const sql =
-      'UPDATE public.user_credentials ' +
-      'SET email_verified = true, updated_at = now() ' +
-      "WHERE lower(email) = $1 AND status <> $2 AND identity_provider = 'auth0'"
+    const query = `
+      UPDATE user_credentials
+      SET email_verified = true, updated_at = NOW()
+      WHERE LOWER(email) = $1
+      RETURNING id;
+    `
 
-    client.query(sql, [normalizedEmail, 'deleted'], function (queryErr, result) {
-      client.end()
+    client.query(query, [normalizedEmail], (queryErr, result) => {
       if (queryErr) {
-        return callback(queryErr)
+        return done(queryErr)
       }
-      return callback(null, result.rowCount > 0)
+
+      if (!result.rows || result.rows.length === 0) {
+        return done(new ValidationError('user_not_found', 'User profile not found.'))
+      }
+
+      return done(null, true)
     })
   })
 }

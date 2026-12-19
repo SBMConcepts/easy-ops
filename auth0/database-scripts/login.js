@@ -1,88 +1,99 @@
-/**
- * Auth0 Custom Database — LOGIN script (MANDATORY)
- * Connection: Username-Password-Authentication (custom database)
- *
- * `identifier` may be an email OR a phone number (Flexible Identifiers).
- * Only password credentials (identity_provider = 'auth0') are considered.
- *
- * Sandbox globals used: configuration, WrongUsernameOrPasswordError.
- */
-function login(identifier, password, callback) {
-  const bcrypt = require('bcrypt')
+function login(email, password, callback) {
   const { Client } = require('pg')
+  const bcrypt = require('bcrypt')
 
   const connectionString = configuration.SUPABASE_DATABASE_URL
   if (!connectionString) {
-    return callback(new Error('SUPABASE_DATABASE_URL is not configured for this connection.'))
+    return callback(new Error('Missing SUPABASE_DATABASE_URL in Auth0 connection settings.'))
   }
 
-  const normalized = String(identifier || '').trim()
-  if (!normalized || !password) {
-    return callback(new WrongUsernameOrPasswordError(identifier))
+  if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) {
+    return callback(new WrongUsernameOrPasswordError(email || '', 'Invalid email or password.'))
   }
 
-  let dsn
-  try {
-    dsn = new URL(connectionString)
-  } catch (e) {
-    return callback(new Error('SUPABASE_DATABASE_URL is malformed.'))
-  }
+  const normalizedEmail = email.trim().toLowerCase()
 
-  const rejectUnauthorized =
-    String(configuration.DB_SSL_REJECT_UNAUTHORIZED || '').toLowerCase() === 'true'
+  // Prefer strict TLS verification; only relax if your Auth0 sandbox lacks the CA chain
+  const sslConfig =
+    configuration.DB_SSL_REJECT_UNAUTHORIZED === 'false'
+      ? { rejectUnauthorized: false }
+      : { rejectUnauthorized: true }
 
   const client = new Client({
-    user: decodeURIComponent(dsn.username),
-    password: decodeURIComponent(dsn.password),
-    host: dsn.hostname,
-    port: dsn.port ? parseInt(dsn.port, 10) : 5432,
-    database: dsn.pathname.replace(/^\//, '') || 'postgres',
-    ssl: { rejectUnauthorized },
+    connectionString,
+    ssl: sslConfig,
+    connectionTimeoutMillis: 5000,
   })
 
-  client.connect(function (connErr) {
-    if (connErr) {
-      return callback(connErr)
+  let settled = false
+  const done = (err, profile) => {
+    if (settled) return
+    settled = true
+    client.end().catch(() => {})
+    return callback(err, profile)
+  }
+
+  client.connect((connectErr) => {
+    if (connectErr) {
+      return done(connectErr)
     }
 
-    const sql =
-      'SELECT id, auth0_org_id, auth0_user_id, email, mobile_number, full_name, password_hash, ' +
-      'email_verified, phone_verified, status ' +
-      'FROM public.user_credentials WHERE (lower(email) = lower($1) OR mobile_number = $1) ' +
-      "AND identity_provider = 'auth0' AND password_hash IS NOT NULL LIMIT 1"
+    const query = `
+      SELECT
+        u.id,
+        u.email,
+        u.password_hash,
+        u.email_verified,
+        u.name,
+        om.org_id,
+        om.role
+      FROM user_credentials u
+      LEFT JOIN LATERAL (
+        SELECT org_id, role
+        FROM org_members
+        WHERE user_id = u.id
+        ORDER BY created_at ASC NULLS LAST
+        LIMIT 1
+      ) om ON true
+      WHERE LOWER(u.email) = $1
+      LIMIT 1;
+    `
 
-    client.query(sql, [normalized], function (queryErr, result) {
+    client.query(query, [normalizedEmail], (queryErr, result) => {
       if (queryErr) {
-        client.end()
-        return callback(queryErr)
+        return done(queryErr)
       }
 
-      const row = result.rows[0]
-
-      // Never reveal whether the identifier exists or whether the account is blocked.
-      if (!row || row.status !== 'active') {
-        client.end()
-        return callback(new WrongUsernameOrPasswordError(identifier))
+      if (!result.rows || result.rows.length === 0) {
+        return done(new WrongUsernameOrPasswordError(normalizedEmail, 'Invalid email or password.'))
       }
 
-      bcrypt.compare(password, row.password_hash, function (cmpErr, isValid) {
-        client.end()
-        if (cmpErr) {
-          return callback(cmpErr)
+      const user = result.rows[0]
+
+      if (!user.password_hash) {
+        return done(new WrongUsernameOrPasswordError(normalizedEmail, 'Invalid email or password.'))
+      }
+
+      bcrypt.compare(password, user.password_hash, (bcryptErr, isValid) => {
+        if (bcryptErr) {
+          return done(bcryptErr)
         }
+
         if (!isValid) {
-          return callback(new WrongUsernameOrPasswordError(identifier))
+          return done(
+            new WrongUsernameOrPasswordError(normalizedEmail, 'Invalid email or password.')
+          )
         }
 
-        return callback(null, {
-          user_id: row.id,
-          auth0_org_id: row.auth0_org_id,
-          auth0_user_id: row.auth0_user_id,
-          name: row.full_name || undefined,
-          email: row.email || undefined,
-          email_verified: row.email_verified === true,
-          phone_number: row.mobile_number || undefined,
-          phone_verified: row.phone_verified === true,
+        return done(null, {
+          user_id: user.id.toString(),
+          email: user.email,
+          email_verified: Boolean(user.email_verified),
+          name: user.name || user.email,
+          app_metadata: {
+            default_org_id: user.org_id || null,
+            role: user.role || 'member',
+          },
         })
       })
     })
