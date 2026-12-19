@@ -1,187 +1,120 @@
-import type { NextFunction, Request, Response } from 'express'
+/* eslint-disable @typescript-eslint/no-namespace */
+import { Request, Response, NextFunction } from 'express'
+import { OrgRole, Permission, ROLE_PERMISSIONS } from './permissions.js'
+import { hasMinRole, normalizeRole } from './rbac.js'
 
-import { AUTH0_CLAIM_NS, type Auth0Claims } from './auth.js'
-import { hasRequiredRole, type AccessRole } from './rbac.js'
-import { roleHasPermission, type Permission } from './permissions.js'
-import { findActiveOrgMember } from './org-members.js'
-import { supabaseAdmin } from './supabase-admin.js'
+const CLAIM_NS = (
+  process.env.AUTH0_CLAIM_NS ||
+  process.env.VITE_AUTH0_CLAIM_NS ||
+  'https://app.easyops.co.za/'
+)
+  .trim()
+  .replace(/\/?$/, '/')
 
-export interface AuthedRequest extends Request {
-  auth?: Auth0Claims
-  orgId?: string
-  memberRole?: string | null
+export interface AuthenticatedUser {
+  id: string
+  email: string
+  name: string
+  role: OrgRole
+  auth0_org_id: string
+  auth0_user_id: string
 }
 
-function extractOrgId(claims: Record<string, unknown>): string | undefined {
-  return (
-    (claims[`${AUTH0_CLAIM_NS}auth0_org_id`] as string | undefined) ??
-    (claims[`${AUTH0_CLAIM_NS}org_id`] as string | undefined) ??
-    (claims['auth0_org_id'] as string | undefined) ??
-    (claims['org_id'] as string | undefined)
-  )
+declare global {
+  namespace Express {
+    interface Request {
+      user?: AuthenticatedUser
+      orgId?: string
+    }
+  }
 }
 
-export async function requireAuth(
-  req: AuthedRequest,
-  res: Response,
-  next: NextFunction
-): Promise<void> {
-  const oidc = req.oidc
-  if (!oidc || !oidc.isAuthenticated()) {
-    res.status(401).json({ error: 'Not authenticated.' })
-    return
+export function requireAuth(req: Request, res: Response, next: NextFunction) {
+  if (!req.oidc || !req.oidc.isAuthenticated() || !req.oidc.user) {
+    return res.status(401).json({ error: 'Unauthorized: Valid OIDC session required.' })
   }
 
-  const claims = (oidc.idTokenClaims ?? oidc.user ?? {}) as Record<string, unknown>
-  const orgId = extractOrgId(claims)
-  const role =
-    (claims[`${AUTH0_CLAIM_NS}role`] as string | undefined) ??
-    (claims['role'] as string | undefined)
+  const oidcUser = req.oidc.user as Record<string, unknown>
+  const sub = typeof oidcUser.sub === 'string' ? oidcUser.sub : ''
+  const email = typeof oidcUser.email === 'string' ? oidcUser.email : ''
 
-  req.auth = {
-    ...(claims as Auth0Claims),
-    sub: (oidc.user?.sub ?? claims['sub']) as string,
-    email: (oidc.user?.email ?? claims['email']) as string | undefined,
-    org_id: orgId,
-    auth0_org_id: orgId,
-    role,
+  if (!sub) {
+    return res.status(401).json({ error: 'Unauthorized: Missing subject claim.' })
   }
-  next()
+
+  const roleClaim = oidcUser[`${CLAIM_NS}role`] ?? oidcUser.role
+  const orgClaim = oidcUser[`${CLAIM_NS}org_id`] ?? oidcUser.org_id
+
+  req.user = {
+    id: sub,
+    email,
+    name: typeof oidcUser.name === 'string' && oidcUser.name ? oidcUser.name : email,
+    role: normalizeRole(roleClaim),
+    auth0_org_id: typeof orgClaim === 'string' ? orgClaim : '',
+    auth0_user_id: sub,
+  }
+
+  return next()
 }
 
-export function requireOrg(req: AuthedRequest, res: Response, next: NextFunction): void {
-  const orgId = req.auth?.org_id
+export function requireOrg(req: Request, res: Response, next: NextFunction) {
+  const orgId = req.user?.auth0_org_id?.trim()
   if (!orgId) {
-    res.status(403).json({ error: 'No organization context on this session.' })
-    return
+    return res.status(400).json({ error: 'Missing organization context (auth0_org_id).' })
   }
   req.orgId = orgId
-  next()
+  return next()
 }
 
-async function resolveMemberRole(req: AuthedRequest): Promise<string | null> {
-  if (req.memberRole !== undefined) return req.memberRole
-  const sub = req.auth?.sub
-  const orgId = req.orgId ?? req.auth?.org_id
-  if (!sub || !orgId) {
-    req.memberRole = null
-    return null
-  }
+export function requireRole(allowedRoles: OrgRole | readonly OrgRole[]) {
+  const roleList: readonly OrgRole[] = Array.isArray(allowedRoles)
+    ? allowedRoles
+    : [allowedRoles as OrgRole]
 
-  const member = await findActiveOrgMember(orgId, sub)
-  const role = member?.role ?? null
-  req.memberRole = role
-  return role
-}
-
-export function requireRole(minRole: AccessRole) {
-  return async (req: AuthedRequest, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      const role = await resolveMemberRole(req)
-      if (!hasRequiredRole(role, minRole)) {
-        res.status(403).json({ error: `Requires '${minRole}' access or higher.` })
-        return
-      }
-      next()
-    } catch (err) {
-      console.error('requireRole failed:', err)
-      res.status(500).json({ error: 'Failed to verify membership role.' })
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (!req.user) {
+      return res.status(401).json({ error: 'Unauthorized.' })
     }
+
+    const permitted = roleList.some((required) => hasMinRole(req.user!.role, required))
+    if (!permitted) {
+      return res.status(403).json({
+        error: `Forbidden: Requires role in [${roleList.join(', ')}].`,
+      })
+    }
+    return next()
   }
 }
 
 export function requirePermission(permission: Permission) {
-  return async (req: AuthedRequest, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      const role = await resolveMemberRole(req)
-      if (!roleHasPermission(role, permission)) {
-        res.status(403).json({ error: `Requires '${permission}' permission.` })
-        return
-      }
-      next()
-    } catch (err) {
-      console.error('requirePermission failed:', err)
-      res.status(500).json({ error: 'Failed to verify permission.' })
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (!req.user) {
+      return res.status(401).json({ error: 'Unauthorized.' })
     }
-  }
-}
-
-export function requireAnyPermission(...permissions: Permission[]) {
-  return async (req: AuthedRequest, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      const role = await resolveMemberRole(req)
-      if (!permissions.some((p) => roleHasPermission(role, p))) {
-        res.status(403).json({ error: `Requires one of: ${permissions.join(', ')}.` })
-        return
-      }
-      next()
-    } catch (err) {
-      console.error('requireAnyPermission failed:', err)
-      res.status(500).json({ error: 'Failed to verify permission.' })
-    }
-  }
-}
-
-export function requireAllPermissions(...permissions: Permission[]) {
-  return async (req: AuthedRequest, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      const role = await resolveMemberRole(req)
-      if (!permissions.every((p) => roleHasPermission(role, p))) {
-        res.status(403).json({ error: `Requires all of: ${permissions.join(', ')}.` })
-        return
-      }
-      next()
-    } catch (err) {
-      console.error('requireAllPermissions failed:', err)
-      res.status(500).json({ error: 'Failed to verify permission.' })
-    }
-  }
-}
-
-export async function requireOperationalAccess(
-  req: AuthedRequest,
-  res: Response,
-  next: NextFunction
-): Promise<void> {
-  try {
-    if (!req.oidc?.isAuthenticated()) {
-      res.status(401).json({ error: 'Not authenticated.' })
-      return
-    }
-
-    const claims = (req.oidc.idTokenClaims ?? req.oidc.user ?? {}) as Record<string, unknown>
-    const orgId = req.orgId ?? req.auth?.org_id ?? extractOrgId(claims)
-    if (!orgId) {
-      res.status(403).json({ error: 'No organization context on this session.' })
-      return
-    }
-    req.orgId = orgId
-
-    const { data, error } = await supabaseAdmin
-      .from('subscriptions')
-      .select('billing_state, access_ends_at')
-      .eq('auth0_org_id', orgId)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle()
-    if (error) throw error
-
-    const accessEndsAt = data?.access_ends_at ? new Date(data.access_ends_at).getTime() : null
-    const hasAccess =
-      data?.billing_state === 'active' ||
-      data?.billing_state === 'past_due' ||
-      (data?.billing_state === 'trial' && accessEndsAt === null) ||
-      (accessEndsAt !== null && accessEndsAt > Date.now())
-    if (!hasAccess) {
-      res.status(402).json({
-        error: 'An active subscription is required to use operational features.',
-        code: 'billing_required',
+    const userPermissions = ROLE_PERMISSIONS[req.user.role] ?? []
+    if (!userPermissions.includes(permission)) {
+      return res.status(403).json({
+        error: `Forbidden: Missing required permission '${permission}'.`,
       })
-      return
     }
-    next()
-  } catch (err) {
-    console.error('requireOperationalAccess failed:', err)
-    res.status(500).json({ error: 'Failed to verify subscription access.' })
+    return next()
   }
+}
+
+/**
+ * Validates active subscription status before granting access to operational features.
+ */
+export function requireOperationalAccess(req: Request, res: Response, next: NextFunction) {
+  const oidcUser = req.oidc?.user as Record<string, unknown> | undefined
+  const rawStatus =
+    oidcUser?.[`${CLAIM_NS}subscription_status`] ?? oidcUser?.subscription_status ?? 'active'
+  const status = typeof rawStatus === 'string' ? rawStatus.toLowerCase() : 'active'
+
+  if (['suspended', 'cancelled', 'canceled'].includes(status)) {
+    return res.status(402).json({
+      error: 'Payment Required: Organization subscription is inactive or suspended.',
+      status,
+    })
+  }
+  return next()
 }

@@ -1,34 +1,45 @@
-// Centralized error + 404 handling for the Express API.
-//
-// Routes already respond with explicit `{ error }` payloads for expected
-// failures. These two handlers are the safety net: a JSON 404 for unmatched
-// routes, and a final error middleware that catches anything thrown (including
-// from async handlers, which Express 5 forwards automatically) so the process
-// never leaks a stack trace to the client or crashes the request.
-import type { Request, Response, NextFunction } from 'express'
+import { Request, Response, NextFunction } from 'express'
 
-/** Catch-all for routes that no router matched. Mounted AFTER all routes. */
-export function notFoundHandler(req: Request, res: Response): void {
-  res.status(404).json({ error: `Not found: ${req.method} ${req.path}` })
+export interface HttpError extends Error {
+  status?: number
+  statusCode?: number
+  type?: string
 }
 
-/**
- * Express error-handling middleware — MUST keep all four arguments so Express
- * recognises it as an error handler. Mounted LAST.
- */
-export function errorHandler(
-  err: unknown,
-  _req: Request,
-  res: Response,
-  _next: NextFunction
-): void {
-  const message = err instanceof Error ? err.message : 'Internal server error.'
-  console.error('[error-handler]', err)
+export function notFoundHandler(req: Request, res: Response) {
+  res.status(404).json({
+    error: 'Endpoint Not Found',
+    status: 404,
+    path: req.originalUrl,
+    timestamp: new Date().toISOString(),
+  })
+}
 
-  // If a route already started the response, delegate to Express' default.
+export function errorHandler(err: unknown, _req: Request, res: Response, next: NextFunction) {
   if (res.headersSent) {
-    return
+    return next(err)
   }
 
-  res.status(500).json({ error: message })
+  const httpErr = (typeof err === 'object' && err !== null ? err : {}) as HttpError
+  const rawStatus =
+    typeof httpErr.statusCode === 'number'
+      ? httpErr.statusCode
+      : typeof httpErr.status === 'number'
+        ? httpErr.status
+        : 500
+
+  const statusCode = rawStatus >= 400 && rawStatus < 600 ? rawStatus : 500
+  const isProd = process.env.NODE_ENV === 'production'
+
+  console.error('[Unhandled API Error]:', err)
+
+  const message =
+    isProd && statusCode === 500
+      ? 'Internal Server Error'
+      : httpErr.message || 'An unexpected server error occurred.'
+
+  return res.status(statusCode).json({
+    error: message,
+    status: statusCode,
+  })
 }

@@ -1,50 +1,34 @@
-import { Pool, type PoolClient } from 'pg'
+import { Pool, type QueryResult, type QueryResultRow } from 'pg'
 
-let pool: Pool | undefined
+const connectionString = process.env.SUPABASE_DATABASE_URL?.trim()
 
-function shouldRejectUnauthorizedTls(): boolean {
-  const flag = process.env.DB_SSL_REJECT_UNAUTHORIZED?.trim().toLowerCase()
-  if (flag === 'false' || flag === '0') {
-    if (process.env.NODE_ENV === 'production') {
-      throw new Error('DB_SSL_REJECT_UNAUTHORIZED=false is not permitted in production.')
-    }
-    return false
-  }
-  if (flag === 'true' || flag === '1') return true
-  return process.env.NODE_ENV !== 'development' && process.env.NODE_ENV !== 'production'
+if (!connectionString && process.env.NODE_ENV === 'production') {
+  throw new Error('SUPABASE_DATABASE_URL must be set in production')
 }
 
-function getPool(): Pool {
-  if (pool) return pool
+const isProduction = process.env.NODE_ENV === 'production'
+const allowSelfSigned = process.env.SUPABASE_DB_SSL_ALLOW_SELF_SIGNED === 'true'
 
-  const connectionString = process.env.DATABASE_URL ?? process.env.SUPABASE_DATABASE_URL
-  if (!connectionString) {
-    throw new Error('Missing DATABASE_URL or SUPABASE_DATABASE_URL.')
-  }
+export const pool = new Pool({
+  connectionString,
+  ssl: isProduction ? { rejectUnauthorized: !allowSelfSigned } : false,
+  max: 10,
+  idleTimeoutMillis: 30_000,
+  connectionTimeoutMillis: 10_000,
+  query_timeout: 15_000,
+})
 
-  const useSsl =
-    process.env.DB_SSL !== 'false' && !/[?&]sslmode=disable(?:&|$)/i.test(connectionString)
+pool.on('error', (err) => {
+  console.error('[pg pool] Unexpected idle client error:', err)
+})
 
-  pool = new Pool({
-    connectionString,
-    ...(useSsl ? { ssl: { rejectUnauthorized: shouldRejectUnauthorizedTls() } } : {}),
-  })
-  return pool
+export async function query<T extends QueryResultRow = QueryResultRow>(
+  text: string,
+  params?: readonly unknown[]
+): Promise<QueryResult<T>> {
+  return pool.query<T>(text, params as unknown[])
 }
 
-export async function withDatabaseTransaction<T>(
-  callback: (client: PoolClient) => Promise<T>
-): Promise<T> {
-  const client = await getPool().connect()
-  try {
-    await client.query('BEGIN')
-    const result = await callback(client)
-    await client.query('COMMIT')
-    return result
-  } catch (error) {
-    await client.query('ROLLBACK')
-    throw error
-  } finally {
-    client.release()
-  }
+export async function closePool(): Promise<void> {
+  await pool.end()
 }

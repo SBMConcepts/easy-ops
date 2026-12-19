@@ -1,19 +1,39 @@
-import { Router, type Response } from 'express'
-import { requireAuth, type AuthedRequest } from '../lib/auth-middleware.js'
+import { Router, Request, Response } from 'express'
 
 const router = Router()
 
-router.get('/api/session', requireAuth, (req: AuthedRequest, res: Response) => {
-  const auth = req.auth!
-  res.json({
+const CLAIM_NS = (
+  process.env.AUTH0_CLAIM_NS ||
+  process.env.VITE_AUTH0_CLAIM_NS ||
+  'https://app.easyops.co.za/'
+)
+  .trim()
+  .replace(/\/?$/, '/')
+
+router.get('/', (req: Request, res: Response) => {
+  if (!req.oidc || !req.oidc.isAuthenticated() || !req.user) {
+    return res.status(200).json({ authenticated: false })
+  }
+
+  const oidcUser = req.oidc.user as Record<string, unknown> | undefined
+  const rawOrgName = oidcUser?.[`${CLAIM_NS}org_name`] ?? oidcUser?.org_name ?? 'EasyOps Workspace'
+  const rawStatus =
+    oidcUser?.[`${CLAIM_NS}subscription_status`] ?? oidcUser?.subscription_status ?? 'active'
+
+  const orgName =
+    typeof rawOrgName === 'string' && rawOrgName.trim() ? rawOrgName.trim() : 'EasyOps Workspace'
+  const status =
+    typeof rawStatus === 'string' && rawStatus.trim() ? rawStatus.trim().toLowerCase() : 'active'
+
+  return res.status(200).json({
     authenticated: true,
-    sub: auth.sub,
-    email: auth.email ?? null,
-    org_id: auth.org_id ?? null,
-    auth0_org_id: auth.auth0_org_id ?? null,
-    org_status: auth.org_status ?? null,
-    auth0_user_id: auth.auth0_user_id ?? null,
-    role: auth.role ?? null,
+    user: req.user,
+    organization: {
+      id: req.user.auth0_org_id,
+      auth0_org_id: req.user.auth0_org_id,
+      name: orgName,
+      status,
+    },
   })
 })
 

@@ -1,28 +1,39 @@
 {
   "compilerOptions": {
-    "target": "ES2023",
+    "target": "ES2022",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
-    "outDir": "../dist",
-    "rootDir": ".",
-    "incremental": true,
-    "tsBuildInfoFile": "./.tsbuildinfo",
+    "lib": [
+      "ES2022"
+    ],
     "strict": true,
-    "noImplicitAny": true,
+    "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
-    "esModuleInterop": true,
-    "types": [
-      "node",
-      "express"
-    ]
+    "isolatedModules": true,
+    "noImplicitAny": true,
+    "strictNullChecks": true,
+    "strictFunctionTypes": true,
+    "strictBindCallApply": true,
+    "strictPropertyInitialization": true,
+    "noImplicitThis": true,
+    "alwaysStrict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "paths": {
+      "@/*": [
+        "./src/*"
+      ]
+    }
   },
-  "include": [
-    "./**/*.ts"
-  ],
   "exclude": [
     "node_modules",
-    "../dist"
+    "dist",
+    "dist-server",
+    ".wrangler"
   ]
 }

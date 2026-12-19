@@ -1,246 +1,131 @@
-import { Router, type Request, type Response } from 'express'
-
-import {
-  requireAuth,
-  requireOrg,
-  requirePermission,
-  type AuthedRequest,
-} from '../lib/auth-middleware.js'
-import { supabaseAdmin } from '../lib/supabase-admin.js'
-import { jobRoleToTier } from '../lib/rbac.js'
-import { auth0RolesForAccessRole, createOrgInvitation } from '../lib/auth0-admin.js'
-import { sendSms } from '../lib/sns.js'
-import { E164_RE } from '../lib/phone.js'
+import crypto from 'crypto'
+import { Router, Request, Response } from 'express'
+import { query } from '../lib/database.js'
+import { requireAuth, requireOrg, requirePermission } from '../lib/auth-middleware.js'
+import type { OrgRole } from '../lib/permissions.js'
 
 const router = Router()
 
-function appBaseUrl(): string {
-  const configuredUrl =
-    process.env.OIDC_BASE_URL ??
-    process.env.APP_BASE_URL ??
-    process.env.BASE_URL ??
-    'http://localhost:5173'
-  const url = new URL(configuredUrl)
+const INVITABLE_ROLES: readonly OrgRole[] = ['admin', 'manager', 'member']
+const INVITE_TTL_DAYS = 7
 
-  if (url.protocol === 'https:' && url.port === '80') {
-    url.port = ''
+const APP_BASE_URL = (
+  process.env.APP_BASE_URL ||
+  process.env.BASE_URL ||
+  'https://app.easyops.co.za'
+)
+  .trim()
+  .replace(/\/+$/, '')
+
+function isValidEmail(value: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
+}
+
+function normalizeInviteRole(rawRole: unknown): OrgRole {
+  if (typeof rawRole === 'string') {
+    const normalized = rawRole.trim().toLowerCase()
+    if ((INVITABLE_ROLES as readonly string[]).includes(normalized)) {
+      return normalized as OrgRole
+    }
   }
-
-  return url.toString().replace(/\/$/, '')
+  return 'member'
 }
 
-function maskEmail(email: string | null): string | null {
-  if (!email) return null
-  const [local, domain] = email.split('@')
-  if (!local || !domain) return '***'
-  return `${local[0] ?? '*'}***@${domain}`
-}
-
-function maskPhone(phone: string | null): string | null {
-  if (!phone) return null
-  return phone.length <= 4 ? '****' : `${phone.slice(0, 3)}***${phone.slice(-2)}`
-}
-
+// Create Invitation (Requires write:invitations permission)
 router.post(
-  '/api/invitations',
+  '/',
   requireAuth,
   requireOrg,
   requirePermission('write:invitations'),
-  async (req: AuthedRequest, res: Response) => {
-    const orgId = req.orgId!
-
-    const { data: organization, error: organizationErr } = await supabaseAdmin
-      .from('organizations')
-      .select('name, status')
-      .eq('auth0_org_id', orgId)
-      .maybeSingle()
-    if (organizationErr) {
-      console.error('POST /api/invitations org lookup failed:', organizationErr)
-      res.status(500).json({ error: 'Failed to load organization.' })
-      return
-    }
-    if (!organization) {
-      res.status(404).json({ error: 'Organization not found.' })
-      return
-    }
-    if (organization.status !== 'active') {
-      res.status(409).json({ error: 'Complete organization setup before inviting members.' })
-      return
-    }
-
-    const body = (req.body ?? {}) as {
-      email?: string
-      phone_number?: string
-      mobile_number?: string
-      role?: string
-    }
+  async (req: Request, res: Response) => {
+    const body = (req.body ?? {}) as Record<string, unknown>
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
-    const rawPhone = body.phone_number ?? body.mobile_number
-    const phoneNumber = typeof rawPhone === 'string' ? rawPhone.trim() : ''
-    if (!email && !phoneNumber) {
-      res.status(400).json({ error: 'email or phone_number is required.' })
-      return
-    }
-    if (phoneNumber && !E164_RE.test(phoneNumber)) {
-      res.status(400).json({ error: 'phone_number must be in E.164 format, e.g. +27821234567.' })
-      return
+    const role = normalizeInviteRole(body.role)
+
+    if (!email || !isValidEmail(email)) {
+      return res.status(400).json({ error: 'Valid recipient email is required.' })
     }
 
-    const tier = jobRoleToTier(body.role)
-
-    let revokeQuery = supabaseAdmin
-      .from('invitations')
-      .update({ revoked_at: new Date().toISOString() })
-      .eq('auth0_org_id', orgId)
-      .is('accepted_at', null)
-      .is('revoked_at', null)
-    revokeQuery = email
-      ? revokeQuery.eq('email', email)
-      : revokeQuery.eq('phone_number', phoneNumber)
-
-    const { error: revokeErr } = await revokeQuery
-    if (revokeErr) {
-      console.error('POST /api/invitations revoke prior invites failed:', revokeErr)
-      res.status(500).json({ error: 'Failed to update prior invitations.' })
-      return
-    }
-
-    const { data: invitation, error } = await supabaseAdmin
-      .from('invitations')
-      .insert({
-        auth0_org_id: orgId,
-        email: email || null,
-        phone_number: phoneNumber || null,
-        role: tier,
-        invited_by: req.auth?.sub,
-      })
-      .select('id, email, phone_number, role, token')
-      .single()
-
-    if (error || !invitation) {
-      console.error('POST /api/invitations insert failed:', error)
-      res.status(500).json({ error: 'Failed to create invitation.' })
-      return
-    }
-
-    const revokeFailedInvite = async () => {
-      const { error: cleanupErr } = await supabaseAdmin
-        .from('invitations')
-        .update({ revoked_at: new Date().toISOString() })
-        .eq('id', invitation.id)
-        .eq('auth0_org_id', orgId)
-      if (cleanupErr) {
-        console.error('POST /api/invitations cleanup revoke failed:', cleanupErr)
-      }
-    }
-
-    if (email) {
-      let auth0Roles: string[]
-      try {
-        auth0Roles = auth0RolesForAccessRole(tier)
-      } catch (err) {
-        await revokeFailedInvite()
-        console.error('Auth0 role resolution failed:', err)
-        res.status(503).json({ error: 'Auth0 organization admin role is unavailable.' })
-        return
-      }
-
-      const inviterName = req.auth?.email || 'EasyOps'
-      const clientId = process.env.AUTH0_CLIENT_ID
-      if (!clientId) {
-        await revokeFailedInvite()
-        res.status(500).json({
-          error: 'Auth0 client is not configured; the invitation email cannot be sent.',
-        })
-        return
-      }
-
-      let auth0InvitationId: string | null
-      try {
-        auth0InvitationId =
-          (await createOrgInvitation({
-            orgId,
-            inviterName,
-            inviteeEmail: email,
-            clientId,
-            roles: auth0Roles,
-          })) ?? null
-      } catch (err) {
-        await revokeFailedInvite()
-        console.error('Auth0 invitation send failed:', err)
-        res.status(502).json({
-          error: 'The invitation could not be delivered by email. Please retry.',
-        })
-        return
-      }
-
-      res.status(201).json({ success: true, invitationId: invitation.id, auth0InvitationId })
-      return
-    }
-
-    const inviteUrl = `${appBaseUrl()}/accept-invite/${encodeURIComponent(invitation.token)}`
-    const message = `You've been invited to join ${organization.name} on EasyOps. Tap to sign up: ${inviteUrl}`
+    const orgId = req.orgId!
+    const invitedBy = req.user!.auth0_user_id
+    const token = crypto.randomBytes(24).toString('hex')
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex')
+    const expiresAt = new Date(Date.now() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000)
 
     try {
-      await sendSms(phoneNumber, message)
-    } catch (err) {
-      await revokeFailedInvite()
-      console.error('Invitation SMS send failed:', err)
-      res.status(502).json({
-        error: 'The invitation SMS could not be sent. Please retry.',
-      })
-      return
-    }
+      await query(
+        `INSERT INTO org_invitations (
+           org_id, email, role, token_hash, invited_by, status, expires_at, created_at
+         )
+         VALUES ($1, $2, $3, $4, $5, 'pending', $6, NOW())`,
+        [orgId, email, role, tokenHash, invitedBy, expiresAt.toISOString()]
+      )
 
-    res.status(201).json({ success: true, invitationId: invitation.id })
+      const inviteUrl = `${APP_BASE_URL}/accept-invite?token=${encodeURIComponent(token)}`
+
+      return res.status(201).json({
+        status: 'created',
+        invitation: {
+          email,
+          role,
+          org_id: orgId,
+          expires_at: expiresAt.toISOString(),
+          invite_url: inviteUrl,
+        },
+      })
+    } catch (err: unknown) {
+      console.error('[Invitations Create Error]:', err)
+      return res.status(500).json({ error: 'Failed to create invitation.' })
+    }
   }
 )
 
-router.get('/api/accept-invite/:token', async (req: Request, res: Response) => {
-  const token = String(req.params.token || '').trim()
-  if (!token) {
-    res.status(400).json({ error: 'token is required.' })
-    return
+// Validate Invitation Token (Authenticated/Org-scoped lookup; expose public accept via dedicated router)
+router.get('/validate/:token', async (req: Request, res: Response) => {
+  const rawToken = typeof req.params.token === 'string' ? req.params.token.trim() : ''
+  if (!/^[a-f0-9]{32,128}$/i.test(rawToken)) {
+    return res.status(404).json({ error: 'Invalid invitation token.' })
   }
 
-  const { data: invitation, error } = await supabaseAdmin
-    .from('invitations')
-    .select('auth0_org_id, email, phone_number, accepted_at, revoked_at, expires_at')
-    .eq('token', token)
-    .maybeSingle()
-  if (error) {
-    console.error('GET /api/accept-invite/:token failed:', error)
-    res.status(500).json({ error: 'Failed to validate invitation.' })
-    return
-  }
-  if (
-    !invitation ||
-    invitation.accepted_at ||
-    invitation.revoked_at ||
-    new Date(invitation.expires_at) <= new Date()
-  ) {
-    res.status(404).json({ error: 'This invitation link is invalid or has expired.' })
-    return
-  }
+  const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex')
 
-  const { data: organization, error: orgErr } = await supabaseAdmin
-    .from('organizations')
-    .select('name, slug')
-    .eq('auth0_org_id', invitation.auth0_org_id)
-    .maybeSingle()
-  if (orgErr) {
-    console.error('GET /api/accept-invite/:token org lookup failed:', orgErr)
-    res.status(500).json({ error: 'Failed to load organization details.' })
-    return
-  }
+  try {
+    const result = await query<{
+      email: string
+      role: OrgRole
+      org_id: string
+      status: string
+      expires_at: string
+    }>(
+      `SELECT email, role, org_id, status, expires_at
+       FROM org_invitations
+       WHERE token_hash = $1
+       LIMIT 1`,
+      [tokenHash]
+    )
 
-  res.json({
-    valid: true,
-    org_name: organization?.name ?? '',
-    org_slug: organization?.slug ?? '',
-    masked_email: maskEmail(invitation.email),
-    masked_phone_number: maskPhone(invitation.phone_number),
-  })
+    const invite = result.rows[0]
+    if (!invite || invite.status !== 'pending') {
+      return res.status(404).json({ error: 'Invitation not found or already used.' })
+    }
+
+    if (new Date(invite.expires_at).getTime() <= Date.now()) {
+      return res.status(410).json({ error: 'Invitation has expired.' })
+    }
+
+    return res.status(200).json({
+      status: 'valid',
+      invitation: {
+        email: invite.email,
+        role: invite.role,
+        org_id: invite.org_id,
+        expires_at: invite.expires_at,
+      },
+    })
+  } catch (err: unknown) {
+    console.error('[Invitations Validate Error]:', err)
+    return res.status(500).json({ error: 'Failed to validate invitation.' })
+  }
 })
 
 export default router

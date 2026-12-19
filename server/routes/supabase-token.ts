@@ -1,63 +1,55 @@
-import { Router, type Response } from 'express'
+import crypto from 'crypto'
+import { Router, Request, Response } from 'express'
 import jwt from 'jsonwebtoken'
-
-import { requireAuth, type AuthedRequest } from '../lib/auth-middleware.js'
-import { AUTH0_CLAIM_NS } from '../lib/auth.js'
+import { requireAuth, requireOrg } from '../lib/auth-middleware.js'
 
 const router = Router()
 
-function claimTokenIsUsable(token: string): boolean {
-  try {
-    const decoded = jwt.decode(token)
-    return (
-      !!decoded &&
-      typeof decoded === 'object' &&
-      typeof (decoded as Record<string, unknown>).sub === 'string' &&
-      typeof (decoded as Record<string, unknown>).org_id === 'string'
-    )
-  } catch {
-    return false
-  }
-}
+const TOKEN_TTL_SECONDS = 60 * 30 // 30 minutes
 
-router.get('/api/supabase-token', requireAuth, (req: AuthedRequest, res: Response) => {
-  const claims = (req.oidc?.idTokenClaims ?? {}) as Record<string, unknown>
-  const claimToken = claims[`${AUTH0_CLAIM_NS}supabase_jwt`] as string | undefined
-
-  if (claimToken && claimTokenIsUsable(claimToken)) {
-    res.json({ token: claimToken })
-    return
+router.get('/', requireAuth, requireOrg, (req: Request, res: Response) => {
+  const jwtSecret = process.env.SUPABASE_JWT_SECRET?.trim()
+  if (!jwtSecret) {
+    return res.status(500).json({
+      error: 'Server misconfiguration: Missing SUPABASE_JWT_SECRET.',
+    })
   }
 
-  const secret = process.env.SUPABASE_JWT_SECRET
-  const sub = req.auth?.sub
-  const orgId = req.auth?.org_id
+  const user = req.user
+  const orgId = req.orgId
 
-  if (secret && sub && orgId) {
-    const nowSec = Math.floor(Date.now() / 1000)
-    const minted = jwt.sign(
-      {
-        sub,
-        email: req.auth?.email ?? null,
-        aud: 'authenticated',
-        role: 'authenticated',
-        org_id: orgId,
-        iat: nowSec,
-        exp: nowSec + 60 * 60,
-      },
-      secret,
-      { algorithm: 'HS256' }
-    )
-    res.json({ token: minted })
-    return
+  if (!user || !orgId) {
+    return res.status(401).json({
+      error: 'Unauthorized: Missing authenticated user or organization context.',
+    })
   }
 
-  if (claimToken) {
-    res.json({ token: claimToken })
-    return
+  const now = Math.floor(Date.now() / 1000)
+  const expiresAt = now + TOKEN_TTL_SECONDS
+
+  const payload = {
+    aud: 'authenticated',
+    role: 'authenticated',
+    sub: user.auth0_user_id,
+    email: user.email,
+    auth0_org_id: orgId,
+    auth0_user_id: user.auth0_user_id,
+    user_role: user.role,
+    jti: crypto.randomUUID(),
   }
 
-  res.status(404).json({ error: 'No Supabase token available in session.' })
+  const token = jwt.sign(payload, jwtSecret, {
+    algorithm: 'HS256',
+    expiresIn: TOKEN_TTL_SECONDS,
+  })
+
+  res.setHeader('Cache-Control', 'private, no-store, max-age=0')
+  res.setHeader('Pragma', 'no-cache')
+
+  return res.status(200).json({
+    token,
+    expires_at: expiresAt,
+  })
 })
 
 export default router
