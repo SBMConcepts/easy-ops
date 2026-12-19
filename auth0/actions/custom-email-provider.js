@@ -1,50 +1,39 @@
 /**
- * Auth0 Custom Email Provider Action
- * Trigger: custom-email-provider
- *
- * Sends Auth0's rendered email (verification, password reset, MFA, etc.) via Resend.
- * Supports Auth0's canonical `event.notification` fields (`to`, `html`, `text`, `from`)
- * as well as legacy/test aliases (`recipient`, `as_html`, `as_text`).
- *
- * Required Secrets:
- *   RESEND_API_KEY   Resend API key (sending access)
- *   EMAIL_FROM       Verified sender, e.g. "EasyOps <no-reply@easyops.co.za>"
+ * Auth0 Custom Email Provider Action: Delivery via Resend API
+ * @param {Event} event - Email payload, recipient, and message metadata.
  */
+exports.onExecuteSendEmail = async (event) => {
+  const apiKey = event.secrets.RESEND_API_KEY
+  const senderAddress = event.secrets.SENDER_EMAIL || 'noreply@easyops.co.za'
+  const senderName = event.secrets.SENDER_NAME || 'EasyOps'
+  const from = senderAddress.includes('<') ? senderAddress : `${senderName} <${senderAddress}>`
 
-async function fetchWithTimeout(url, options, timeoutMs = 5000) {
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), timeoutMs)
-  try {
-    return await fetch(url, { ...options, signal: controller.signal })
-  } finally {
-    clearTimeout(timer)
-  }
-}
-
-exports.onExecuteCustomEmailProvider = async (event, api) => {
-  const apiKey = event.secrets && event.secrets.RESEND_API_KEY
   const notification = event.notification || {}
-  const from = (event.secrets && event.secrets.EMAIL_FROM) || notification.from
-  const to = notification.to || notification.recipient
+  const to = notification.to
   const subject = notification.subject
-  const html = notification.html || notification.as_html
-  const text = notification.text || notification.as_text
+  const html = notification.html
+  const text = notification.text
 
-  if (!apiKey || !from) {
-    console.error('[custom-email-provider] Missing RESEND_API_KEY or EMAIL_FROM secret')
-    api.notification.drop('Email provider secrets are not configured')
+  if (!apiKey) {
+    console.error('RESEND_API_KEY is not configured in Custom Email Provider secrets.')
     return
   }
 
-  if (!to) {
-    console.error('[custom-email-provider] Missing recipient address on notification')
-    api.notification.drop('Missing recipient email address')
+  if (!to || !subject || (!html && !text)) {
+    console.error('Incomplete Auth0 email notification payload; skipping send.', {
+      hasTo: Boolean(to),
+      hasSubject: Boolean(subject),
+      hasHtml: Boolean(html),
+      hasText: Boolean(text),
+    })
     return
   }
 
-  let response
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(), 5000)
+
   try {
-    response = await fetchWithTimeout('https://api.resend.com/emails', {
+    const response = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -52,29 +41,26 @@ exports.onExecuteCustomEmailProvider = async (event, api) => {
       },
       body: JSON.stringify({
         from,
-        to: [to],
+        to: Array.isArray(to) ? to : [to],
         subject,
         ...(html ? { html } : {}),
         ...(text ? { text } : {}),
+        tags: [
+          ...(notification.message_type
+            ? [{ name: 'auth0_message_type', value: String(notification.message_type) }]
+            : []),
+        ],
       }),
+      signal: controller.signal,
     })
+
+    if (!response.ok) {
+      const errorBody = await response.text().catch(() => '')
+      console.error(`Resend email delivery failed (${response.status}): ${errorBody}`)
+    }
   } catch (err) {
-    console.error(
-      '[custom-email-provider] Resend request failed:',
-      err && err.message ? err.message : err
-    )
-    api.notification.retry('Resend request failed')
-    return
-  }
-
-  if (response.ok) return
-
-  const detail = await response.text().catch(() => '')
-  console.error(`[custom-email-provider] Resend ${response.status}:`, detail)
-
-  if (response.status === 429 || response.status >= 500) {
-    api.notification.retry(`Resend returned ${response.status}`)
-  } else {
-    api.notification.drop(`Resend rejected the email (${response.status})`)
+    console.error('Error sending email via Resend:', err)
+  } finally {
+    clearTimeout(timeoutId)
   }
 }

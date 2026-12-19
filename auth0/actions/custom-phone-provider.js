@@ -1,44 +1,38 @@
-/**
- * Auth0 Custom Phone Provider Action
- * Trigger: custom-phone-provider
- *
- * Delivers transactional SMS notifications (OTP / MFA) via Amazon SNS.
- *
- * Required Secrets:
- *   AWS_ACCESS_KEY_ID
- *   AWS_SECRET_ACCESS_KEY
- *   AWS_REGION
- * Optional Secrets:
- *   AWS_SNS_SENDER_ID
- */
-
 const { SNSClient, PublishCommand } = require('@aws-sdk/client-sns')
 
-exports.onExecuteCustomPhoneProvider = async (event, api) => {
+/**
+ * Auth0 Custom Phone Provider Action: SMS Delivery via Amazon SNS
+ * @param {Event} event - SMS message content and recipient phone number.
+ */
+exports.onExecuteSendPhoneNotification = async (event) => {
+  const region = event.secrets.AWS_REGION || 'eu-west-1'
+  const accessKeyId = event.secrets.AWS_ACCESS_KEY_ID
+  const secretAccessKey = event.secrets.AWS_SECRET_ACCESS_KEY
+
+  if (!accessKeyId || !secretAccessKey) {
+    throw new Error('Missing AWS credentials in Action secrets.')
+  }
+
   const notification = event.notification || {}
-  if (notification.delivery_method !== 'text') {
-    return
+  const phoneNumber =
+    typeof notification.phone_number === 'string' ? notification.phone_number.trim() : ''
+  const message =
+    notification.as_text ||
+    (notification.code ? `Your EasyOps security code is: ${notification.code}` : '')
+
+  if (!/^\+[1-9]\d{6,14}$/.test(phoneNumber)) {
+    throw new Error('Invalid E.164 phone_number in Auth0 phone notification payload.')
   }
 
-  const region = event.secrets && event.secrets.AWS_REGION
-  const accessKeyId = event.secrets && event.secrets.AWS_ACCESS_KEY_ID
-  const secretAccessKey = event.secrets && event.secrets.AWS_SECRET_ACCESS_KEY
-
-  if (!region || !accessKeyId || !secretAccessKey) {
-    console.error('[custom-phone-provider] Missing AWS SNS credentials in secrets')
-    api.notification.drop('SMS provider secrets are not configured')
-    return
+  if (!message) {
+    throw new Error('Missing SMS body or OTP code in Auth0 phone notification payload.')
   }
 
-  const phoneNumber = notification.recipient
-  const message = notification.as_text || notification.text
-  if (!phoneNumber || !message) {
-    console.error('[custom-phone-provider] Missing recipient or message body')
-    api.notification.drop('Missing SMS recipient or message body')
-    return
-  }
+  const senderId = (event.secrets.AWS_SNS_SENDER_ID || 'EasyOps').slice(0, 11)
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(), 5000)
 
-  const client = new SNSClient({
+  const snsClient = new SNSClient({
     region,
     credentials: {
       accessKeyId,
@@ -47,29 +41,33 @@ exports.onExecuteCustomPhoneProvider = async (event, api) => {
   })
 
   const messageAttributes = {
-    'AWS.SNS.SMS.SMSType': { DataType: 'String', StringValue: 'Transactional' },
+    'AWS.SNS.SMS.SMSType': {
+      DataType: 'String',
+      StringValue: 'Transactional',
+    },
   }
-  if (event.secrets && event.secrets.AWS_SNS_SENDER_ID) {
+
+  // Only attach SenderID for alphanumeric-capable destinations (skip for US/CA numeric-only routes)
+  if (!phoneNumber.startsWith('+1') && senderId) {
     messageAttributes['AWS.SNS.SMS.SenderID'] = {
       DataType: 'String',
-      StringValue: event.secrets.AWS_SNS_SENDER_ID,
+      StringValue: senderId,
     }
   }
 
+  const command = new PublishCommand({
+    PhoneNumber: phoneNumber,
+    Message: message,
+    MessageAttributes: messageAttributes,
+  })
+
   try {
-    await client.send(
-      new PublishCommand({
-        PhoneNumber: phoneNumber,
-        Message: message,
-        MessageAttributes: messageAttributes,
-      }),
-      { abortSignal: AbortSignal.timeout(5000) }
-    )
+    const result = await snsClient.send(command, { abortSignal: controller.signal })
+    console.log(`SMS OTP sent via Amazon SNS. MessageId: ${result.MessageId}`)
   } catch (err) {
-    console.error(
-      '[custom-phone-provider] SNS publish failed:',
-      err && err.message ? err.message : err
-    )
-    api.notification.retry(err && err.message ? err.message : 'SNS publish failed')
+    console.error('Amazon SNS SMS delivery failed:', err)
+    throw err
+  } finally {
+    clearTimeout(timeoutId)
   }
 }

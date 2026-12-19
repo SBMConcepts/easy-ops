@@ -1,44 +1,32 @@
 /**
- * Auth0 Action: Pre-User-Registration
- * Trigger: Pre User Registration
- *
- * Blocks interactive self-service signups that arrive without an organization
- * invitation or organization context, and stamps `auth0_org_id` onto
- * `app_metadata` before the user record is persisted.
- *
- * Required Secrets: none
+ * Auth0 Pre-User Registration Action: Invitation & Organization Gate
+ * @param {Event} event - Registration request metadata.
+ * @param {PreUserRegistrationAPI} api - Interface to deny registration.
  */
-
 exports.onExecutePreUserRegistration = async (event, api) => {
-  const isInteractiveSignup = !!event.transaction
-  if (!isInteractiveSignup) {
+  const requireInvite = event.secrets.REQUIRE_INVITATION === 'true'
+  if (!requireInvite) {
     return
   }
 
-  const params = (event.transaction && event.transaction.params) || {}
-  const query = (event.request && event.request.query) || {}
-  const body = (event.request && event.request.body) || {}
+  const connectionName = event.connection?.name
+  const allowGoogleBypass = event.secrets.ALLOW_GOOGLE_INVITE_BYPASS === 'true'
 
-  const orgId =
-    (event.organization && event.organization.id) ||
-    params.organization ||
-    query.organization ||
-    body.organization ||
-    null
-
-  const hasInvitation = !!(params.invitation || query.invitation || body.invitation)
-  const hasOrgContext = !!orgId
-
-  if (!hasInvitation && !hasOrgContext) {
-    api.access.deny(
-      'invitation_required',
-      'An organization invitation is required to register for EasyOps.'
-    )
+  if (allowGoogleBypass && connectionName === 'google-oauth2') {
     return
   }
 
-  if (orgId) {
-    api.user.setAppMetadata('auth0_org_id', orgId)
-    api.user.setAppMetadata('org_id', orgId)
+  const body = event.request?.body || {}
+  const clientMetadata =
+    body.client_metadata && typeof body.client_metadata === 'object' ? body.client_metadata : {}
+
+  const rawInvitation = clientMetadata.invitation ?? event.request?.query?.invitation ?? ''
+  const invitationToken = typeof rawInvitation === 'string' ? rawInvitation.trim() : ''
+
+  // Require a non-trivial invitation token (do not trust raw organization IDs alone)
+  if (invitationToken.length >= 16) {
+    return
   }
+
+  api.access.deny('invitation_required', 'Registration requires a valid workspace invitation link.')
 }
