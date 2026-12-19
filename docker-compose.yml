@@ -7,24 +7,37 @@ services:
     container_name: easyops-dev
     ports:
       - '5173:5173'
+      - '8787:8787'
       - '3000:3000'
     volumes:
       - ./src:/app/src
       - ./server:/app/server
+      - ./worker:/app/worker
       - ./public:/app/public
+      - ./vite.config.ts:/app/vite.config.ts:ro
       - node_modules:/app/node_modules
     env_file:
       - path: .env
         required: false
     environment:
       - NODE_ENV=development
-      - VITE_API_URL=http://localhost:3000
+      - VITE_APP_URL=http://localhost:5173
+      - VITE_API_URL=http://localhost:8787
       # Bind mounts on Windows/macOS don't emit file events
       - CHOKIDAR_USEPOLLING=true
+      - WATCHPACK_POLLING=true
     develop:
       watch:
+        - action: sync
+          path: ./src
+          target: /app/src
+        - action: sync
+          path: ./worker
+          target: /app/worker
         - action: rebuild
           path: package.json
+        - action: rebuild
+          path: package-lock.json
 
   prod:
     profiles: ['prod']

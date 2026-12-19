@@ -1,15 +1,18 @@
+# syntax=docker/dockerfile:1
+
 # Development Dockerfile with hot-reload support
-FROM node:26
+FROM node:24-slim
 
 WORKDIR /app
 
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN --mount=type=cache,id=easyops-dev-npm,target=/root/.npm \
+    npm ci --no-audit --no-fund
 
 COPY . .
 
-# Vite (5173) and Express API (3000)
-EXPOSE 5173 3000
+# Vite (5173), Wrangler Worker (8787), and optional Express API (3000)
+EXPOSE 5173 8787 3000
 
 # Vite must bind 0.0.0.0 to be reachable from the host
-CMD ["npx", "concurrently", "vite --host 0.0.0.0", "npm run server:dev"]
+CMD ["npx", "concurrently", "vite --host 0.0.0.0", "npx wrangler dev worker/index.ts --ip 0.0.0.0 --port 8787"]
