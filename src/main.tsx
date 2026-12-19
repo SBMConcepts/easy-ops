@@ -2,7 +2,7 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { QueryClient, QueryClientProvider, QueryCache, MutationCache } from '@tanstack/react-query'
 import App from './App'
-import './styles/globals.css'
+import './App.css'
 
 function isHttpStatus(error: unknown, statuses: readonly number[]): boolean {
   if (typeof error !== 'object' || error === null) return false
