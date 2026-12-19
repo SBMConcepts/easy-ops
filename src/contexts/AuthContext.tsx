@@ -94,6 +94,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isLoading, setIsLoading] = useState(true)
   const [status, setStatus] = useState<'loading' | 'authed' | 'anon'>('loading')
 
+  const clearAuthState = useCallback(() => {
+    setUser(null)
+    setOrganization(null)
+    setSession(null)
+    setStatus('anon')
+    setIsLoading(false)
+  }, [])
+
   const loadProfile = useCallback(async (): Promise<boolean> => {
     const profile = await apiFetch<CurrentUserProfile>('/userinfo')
     if (!profile?.auth0_user_id || !profile?.auth0_org_id) {
@@ -134,6 +142,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       permissions: profile.permissions ?? [],
     })
 
+    const slug = profile.org_name
+      ? profile.org_name.trim().toLowerCase().replace(/\s+/g, '-')
+      : null
+
     setOrganization({
       id: profile.auth0_org_id,
       name: profile.org_name,
@@ -143,7 +155,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       logo_url: profile.org_logo || '',
       country: profile.org_country,
       industry: profile.org_industry || '',
-      slug: profile.org_name.toLowerCase().replace(/\s+/g, '-'),
+      slug,
       metadata: {},
     })
 
@@ -151,29 +163,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [apiFetch])
 
   const refreshUser = useCallback(async () => {
+    setIsLoading(true)
     try {
       const ok = await loadProfile()
       if (ok) {
         setStatus('authed')
+      } else {
+        clearAuthState()
       }
     } catch (err) {
       console.error('Failed to refresh profile context:', err)
+      clearAuthState()
     } finally {
       setIsLoading(false)
     }
-  }, [loadProfile])
+  }, [clearAuthState, loadProfile])
 
   useEffect(() => {
     let cancelled = false
-
-    const setLoggedOutState = () => {
-      if (cancelled) return
-      setUser(null)
-      setOrganization(null)
-      setSession(null)
-      setStatus('anon')
-      setIsLoading(false)
-    }
 
     const boot = async () => {
       setIsLoading(true)
@@ -184,13 +191,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (cancelled) return
 
         if (!sessionRes || sessionRes.authenticated === false) {
-          setLoggedOutState()
+          clearAuthState()
           return
         }
       } catch (err) {
         if (!cancelled) {
           console.error('Unexpected error checking session:', err)
-          setLoggedOutState()
+          clearAuthState()
         }
         return
       }
@@ -201,16 +208,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (ok) {
           setStatus('authed')
         } else {
-          setUser(null)
-          setOrganization(null)
-          setStatus('anon')
+          clearAuthState()
         }
       } catch (err) {
         if (!cancelled) {
           console.error('Failed to load profile context:', err)
-          setUser(null)
-          setOrganization(null)
-          setStatus('anon')
+          clearAuthState()
         }
       } finally {
         if (!cancelled) {
@@ -223,7 +226,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => {
       cancelled = true
     }
-  }, [apiFetch, loadProfile])
+  }, [apiFetch, clearAuthState, loadProfile])
 
   const login = useCallback(
     async (options?: {
@@ -250,13 +253,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   )
 
   const logout = useCallback(() => {
-    setUser(null)
-    setOrganization(null)
-    setSession(null)
-    setStatus('anon')
-    setIsLoading(false)
-    window.location.href = '/api/logout'
-  }, [])
+    clearAuthState()
+    window.location.href = '/auth/logout'
+  }, [clearAuthState])
 
   return (
     <AuthContext.Provider

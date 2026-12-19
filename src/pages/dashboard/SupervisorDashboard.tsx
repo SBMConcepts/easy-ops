@@ -1,10 +1,10 @@
 import { useAttendanceRecords } from '../../hooks/useOrgData'
 import { UsersRound } from 'lucide-react'
-import { DashboardLoader, AttendanceRow } from './DashboardLoader'
+import { DashboardLoader, AttendanceRow, formatAttendanceRowProps } from './DashboardLoader'
 import '../../styles/dashboard.css'
 
 const SupervisorDashboard = () => {
-  const { data: records = [], isLoading } = useAttendanceRecords()
+  const { data: records = [], isLoading, isError } = useAttendanceRecords()
 
   if (isLoading) return <DashboardLoader />
 
@@ -14,6 +14,12 @@ const SupervisorDashboard = () => {
         <h1 className="dashboard-header__title">Supervisor Terminal</h1>
         <p className="dashboard-header__subtitle">On-site tracking and team verification.</p>
       </header>
+
+      {isError && (
+        <p role="alert" className="text-sm text-destructive mt-4">
+          Failed to load team records. Please refresh and try again.
+        </p>
+      )}
 
       <div className="dashboard-card mt-6">
         <div className="dashboard-card__header">
@@ -25,21 +31,9 @@ const SupervisorDashboard = () => {
         <div className="dashboard-card__content">
           <div className="dashboard-list">
             {records.map((rec) => (
-              <AttendanceRow
-                key={rec.id}
-                fullName={
-                  [rec.first_name, rec.last_name].filter(Boolean).join(' ') ||
-                  rec.full_name ||
-                  'Unknown employee'
-                }
-                metaText={[rec.method.toUpperCase(), rec.date, rec.site_name, rec.department_name]
-                  .filter(Boolean)
-                  .join(' · ')}
-                status={rec.method}
-                hoursWorked={String(rec.hours_worked)}
-              />
+              <AttendanceRow key={rec.id} {...formatAttendanceRowProps(rec)} />
             ))}
-            {records.length === 0 && (
+            {records.length === 0 && !isError && (
               <p className="dashboard-list__empty">No team records verified today.</p>
             )}
           </div>

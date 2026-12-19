@@ -5,7 +5,7 @@ import { DashboardLoader } from '../pages/dashboard/DashboardLoader'
 
 const LOGIN_PATH = '/login'
 const ONBOARDING_PATH = '/app/onboarding'
-const DEFAULT_APP_PATH = '/app' // Ensure this matches your router's authenticated root (e.g. /dashboard)
+const DEFAULT_APP_PATH = '/app'
 
 interface ProtectedRouteProps {
   children: React.ReactNode

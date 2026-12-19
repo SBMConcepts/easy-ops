@@ -46,12 +46,21 @@ app.use((_req: Request, res: Response, next: NextFunction) => {
 
 app.set('trust proxy', 1)
 
+const allowedOrigins = new Set(
+  [process.env.APP_BASE_URL, process.env.BASE_URL, 'http://localhost:5173']
+    .filter((origin): origin is string => Boolean(origin))
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+)
+
 app.use(
   cors({
-    origin: (_requestOrigin, callback) => {
-      const allowedOrigin =
-        process.env.APP_BASE_URL ?? process.env.BASE_URL ?? 'http://localhost:5173'
-      callback(null, allowedOrigin)
+    origin: (requestOrigin, callback) => {
+      if (!requestOrigin) {
+        callback(null, true)
+        return
+      }
+      const normalizedOrigin = requestOrigin.trim().replace(/\/+$/, '')
+      callback(null, allowedOrigins.has(normalizedOrigin) ? requestOrigin : false)
     },
     credentials: true,
     allowedHeaders: ['Authorization', 'Content-Type', 'x-api-key'],
@@ -66,18 +75,17 @@ function getOidcMiddleware(): ReturnType<typeof auth> {
       process.env.APP_BASE_URL ??
       process.env.BASE_URL ??
       'http://localhost:5173'
-    ).trim()
-    const auth0Domain = (process.env.VITE_AUTH0_DOMAIN ?? '')
+    )
+      .trim()
+      .replace(/\/+$/, '')
+    const auth0Domain = (process.env.AUTH0_DOMAIN ?? process.env.VITE_AUTH0_DOMAIN ?? '')
       .replace(/^https?:\/\//, '')
       .replace(/\/$/, '')
       .trim()
     const clientID = (process.env.AUTH0_CLIENT_ID ?? process.env.VITE_AUTH0_CLIENT_ID ?? '').trim()
-    const secret = (process.env.AUTH0_SYNC_SECRET ?? process.env.AUTH0_SYNC_SECRET ?? '').trim()
-    const clientSecret = (
-      process.env.AUTH0_CLIENT_SECRET ??
-      process.env.AUTH0_CLIENT_SECRET ??
-      ''
-    ).trim()
+    const secret = (process.env.AUTH0_SYNC_SECRET ?? '').trim()
+    const clientSecret = (process.env.AUTH0_CLIENT_SECRET ?? '').trim()
+    const audience = (process.env.AUTH0_AUDIENCE ?? process.env.VITE_AUTH0_AUDIENCE ?? '').trim()
 
     const missing = [
       !auth0Domain && 'AUTH0_DOMAIN',
@@ -99,7 +107,7 @@ function getOidcMiddleware(): ReturnType<typeof auth> {
       issuerBaseURL: `https://${auth0Domain}`,
       authorizationParams: {
         response_type: 'code',
-        audience: process.env.VITE_AUTH0_AUDIENCE,
+        ...(audience ? { audience } : {}),
         scope: 'openid profile email offline_access',
       },
       routes: {
@@ -137,13 +145,27 @@ app.get(['/api', '/api/health'], (_req: Request, res: Response) => {
   res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() })
 })
 
+function isSafeRelativeReturnTo(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.startsWith('/') &&
+    !value.startsWith('//') &&
+    !value.includes(':\\')
+  )
+}
+
 app.get('/api/login', (req: Request, res: Response) => {
   const { organization, invitation, returnTo, connection } = req.query
+  const safeReturnTo = isSafeRelativeReturnTo(returnTo) ? returnTo : '/app'
   void res.oidc.login({
-    returnTo: typeof returnTo === 'string' && returnTo.startsWith('/') ? returnTo : '/app',
+    returnTo: safeReturnTo,
     authorizationParams: {
-      ...(typeof organization === 'string' ? { organization } : {}),
-      ...(typeof invitation === 'string' ? { invitation } : {}),
+      ...(typeof organization === 'string' && organization.trim()
+        ? { organization: organization.trim() }
+        : {}),
+      ...(typeof invitation === 'string' && invitation.trim()
+        ? { invitation: invitation.trim() }
+        : {}),
       ...(connection === 'google-oauth2' || connection === 'sms' ? { connection } : {}),
     },
   })

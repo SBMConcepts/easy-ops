@@ -1,10 +1,10 @@
 import { useAttendanceReport } from '../../hooks/useOrgData'
 import { Users, UserPlus, UserMinus, UserX, ClockCheck, Clock, ListOrdered } from 'lucide-react'
-import { DashboardLoader, AttendanceRow } from './DashboardLoader'
+import { DashboardLoader, AttendanceRow, formatAttendanceRowProps } from './DashboardLoader'
 import '../../styles/dashboard.css'
 
 const AdminDashboard = () => {
-  const { data: report, isLoading: loadingReport } = useAttendanceReport()
+  const { data: report, isLoading: loadingReport, isError } = useAttendanceReport()
   const records = report?.attendance ?? []
   const stats = report?.stats
 
@@ -53,11 +53,17 @@ const AdminDashboard = () => {
         </p>
       </header>
 
+      {isError && (
+        <p role="alert" className="text-sm text-destructive mb-4">
+          Failed to load attendance report. Please refresh and try again.
+        </p>
+      )}
+
       <div className="dashboard-grid dashboard-grid--3-col">
-        {statCards.map((card, i) => {
+        {statCards.map((card) => {
           const Icon = card.icon
           return (
-            <div key={i} className="dashboard-card">
+            <div key={card.label} className="dashboard-card">
               <div className="dashboard-card__content dashboard-stat">
                 <div
                   className={`dashboard-stat__icon-wrap dashboard-stat__icon-wrap--${card.modifier}`}
@@ -77,27 +83,15 @@ const AdminDashboard = () => {
       <div className="dashboard-recent-attendance-card">
         <div className="dashboard-recent-attendance-card__header">
           <h2 className="dashboard-recent-attendance-card__title">
-            <ListOrdered className="dashboard-recent-attendance-card__icon " /> Recent Attendance
+            <ListOrdered className="dashboard-recent-attendance-card__icon" /> Recent Attendance
           </h2>
         </div>
         <div className="dashboard-recent-attendance-card__content">
           <div className="dashboard-recent-attendance-card__list">
             {records.map((rec) => (
-              <AttendanceRow
-                key={rec.id}
-                fullName={
-                  [rec.first_name, rec.last_name].filter(Boolean).join(' ') ||
-                  rec.full_name ||
-                  'Unknown employee'
-                }
-                metaText={[rec.method.toUpperCase(), rec.date, rec.site_name, rec.department_name]
-                  .filter(Boolean)
-                  .join(' · ')}
-                status={rec.method}
-                hoursWorked={String(rec.hours_worked)}
-              />
+              <AttendanceRow key={rec.id} {...formatAttendanceRowProps(rec)} />
             ))}
-            {records.length === 0 && (
+            {records.length === 0 && !isError && (
               <p className="dashboard-recent-attendance-card__empty">
                 No attendance records logged today.
               </p>

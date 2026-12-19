@@ -1,9 +1,9 @@
 ﻿import React, { useEffect } from 'react'
-import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { Auth0Provider, type AppState } from '@auth0/auth0-react'
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { LoginPage } from './pages/LoginPage'
-import { DashboardLoader } from './pages/dashboard/DashboardLoader'
-import { ProtectedRoute } from './components/ProtectedRoute'
+import DashboardRouter from './pages/dashboard/DashboardRouter'
+import ProtectedRoute from './components/ProtectedRoute'
+import { AuthProvider } from './contexts/AuthContext'
 
 const APP_HOST = 'app.easyops.co.za'
 const APP_URL = (import.meta.env.VITE_APP_URL || `https://${APP_HOST}`).replace(/\/+$/, '')
@@ -40,65 +40,28 @@ const OriginGuard: React.FC<OriginGuardProps> = ({ children }) => {
   return <>{children}</>
 }
 
-interface AuthProviderWithRouterProps {
-  children: React.ReactNode
-}
-
-const AuthProviderWithRouter: React.FC<AuthProviderWithRouterProps> = ({ children }) => {
-  const navigate = useNavigate()
-  const auth0Domain = import.meta.env.VITE_AUTH0_DOMAIN as string | undefined
-  const auth0ClientId = import.meta.env.VITE_AUTH0_CLIENT_ID as string | undefined
-  const auth0Audience = import.meta.env.VITE_AUTH0_AUDIENCE as string | undefined
-
-  if (!auth0Domain || !auth0ClientId) {
-    return <div>Missing Auth0 configuration.</div>
-  }
-
-  const onRedirectCallback = (appState?: AppState) => {
-    navigate(appState?.returnTo || '/dashboard', { replace: true })
-  }
-
-  return (
-    <Auth0Provider
-      domain={auth0Domain}
-      clientId={auth0ClientId}
-      onRedirectCallback={onRedirectCallback}
-      authorizationParams={{
-        redirect_uri: `${window.location.origin}/dashboard`,
-        ...(auth0Audience ? { audience: auth0Audience } : {}),
-      }}
-    >
-      {children}
-    </Auth0Provider>
-  )
-}
-
-function AppRoutes(): React.ReactElement {
-  return (
-    <OriginGuard>
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route
-          path="/dashboard"
-          element={
-            <ProtectedRoute>
-              <DashboardLoader />
-            </ProtectedRoute>
-          }
-        />
-        <Route path="/" element={<Navigate to="/dashboard" replace />} />
-        <Route path="*" element={<Navigate to="/dashboard" replace />} />
-      </Routes>
-    </OriginGuard>
-  )
-}
-
 export function App(): React.ReactElement {
   return (
     <BrowserRouter>
-      <AuthProviderWithRouter>
-        <AppRoutes />
-      </AuthProviderWithRouter>
+      <AuthProvider>
+        <OriginGuard>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route
+              path="/app"
+              element={
+                <ProtectedRoute>
+                  <DashboardRouter />
+                </ProtectedRoute>
+              }
+            />
+            {/* Mount /app/onboarding and your remaining /app/* & public routes here */}
+            <Route path="/dashboard" element={<Navigate to="/app" replace />} />
+            <Route path="/" element={<Navigate to="/app" replace />} />
+            <Route path="*" element={<Navigate to="/app" replace />} />
+          </Routes>
+        </OriginGuard>
+      </AuthProvider>
     </BrowserRouter>
   )
 }
