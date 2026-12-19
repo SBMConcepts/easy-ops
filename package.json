@@ -5,11 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc &amp;&amp; vite build",
     "preview": "vite preview",
     "worker:dev": "wrangler dev worker/index.ts",
-    "worker:deploy": "npm run build &amp;&amp; wrangler deploy",
-    "worker:dry-run": "npm run build &amp;&amp; wrangler deploy --dry-run",
+    "worker:deploy": "npm run build && wrangler deploy",
+    "worker:dry-run": "npm run build && wrangler deploy --dry-run",
     "cf-typegen": "wrangler types",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0"
   },
