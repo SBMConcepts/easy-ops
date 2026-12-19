@@ -1,31 +1,38 @@
+/* eslint-disable react-hooks/set-state-in-effect */
 import React, { useEffect, useRef, useState } from 'react'
+import { useAuth0 } from '@auth0/auth0-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { useAuth } from '../contexts/AuthContext'
 
-const MARKETING_URL = import.meta.env.VITE_MARKETING_URL || 'https://www.easyops.co.za'
-const DEFAULT_RETURN_TO = '/app'
+const MARKETING_URL = import.meta.env.VITE_MARKETING_URL || 'https://easyops.co.za'
+const APP_URL = import.meta.env.VITE_APP_URL || 'https://app.easyops.co.za'
 
 /**
- * Validates that returnTo is a safe relative URL path to prevent open redirects.
+ * Validates returnTo to enforce relative paths and block open-redirect attacks.
  */
 function sanitizeReturnTo(urlParam: string | null): string {
-  if (!urlParam) return DEFAULT_RETURN_TO
+  if (!urlParam) return '/workspace'
+  // Allow relative paths starting with / (excluding protocol-relative // or Windows paths)
   if (urlParam.startsWith('/') && !urlParam.startsWith('//') && !urlParam.includes(':\\')) {
     return urlParam
   }
-  return DEFAULT_RETURN_TO
+  return '/workspace'
 }
 
 export const LoginPage: React.FC = () => {
-  const { login, isAuthenticated, isLoading } = useAuth()
+  const { loginWithRedirect, isAuthenticated, isLoading, error } = useAuth0()
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
-  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [inviteStatus, setInviteStatus] = useState<string | null>(null)
   const hasTriggeredLogin = useRef(false)
 
   const returnTo = sanitizeReturnTo(searchParams.get('returnTo'))
-  const inviteToken = searchParams.get('invite') || undefined
-  const orgId = searchParams.get('organization') || undefined
+
+  useEffect(() => {
+    const inviteToken = searchParams.get('invite')
+    if (inviteToken) {
+      setInviteStatus('Validating invite...')
+    }
+  }, [searchParams])
 
   useEffect(() => {
     if (isLoading) return
@@ -37,32 +44,21 @@ export const LoginPage: React.FC = () => {
 
     if (!hasTriggeredLogin.current) {
       hasTriggeredLogin.current = true
-      void login({
-        auth0OrgId: orgId,
-        invitation: inviteToken,
-        returnTo,
-      }).catch((err: unknown) => {
-        setErrorMessage(err instanceof Error ? err.message : 'Unable to start sign-in.')
+      void loginWithRedirect({
+        appState: { returnTo },
       })
     }
-  }, [isAuthenticated, isLoading, login, navigate, orgId, inviteToken, returnTo])
+  }, [isAuthenticated, isLoading, loginWithRedirect, navigate, returnTo])
 
-  if (errorMessage) {
+  if (error) {
     return (
       <div>
-        <p>Authentication error: {errorMessage}</p>
+        <p>Authentication error: {error.message}</p>
         <button
           type="button"
           onClick={() => {
-            setErrorMessage(null)
             hasTriggeredLogin.current = false
-            void login({
-              auth0OrgId: orgId,
-              invitation: inviteToken,
-              returnTo,
-            }).catch((err: unknown) => {
-              setErrorMessage(err instanceof Error ? err.message : 'Unable to start sign-in.')
-            })
+            void loginWithRedirect({ appState: { returnTo } })
           }}
         >
           Try again
@@ -74,7 +70,8 @@ export const LoginPage: React.FC = () => {
 
   return (
     <div>
-      <p>{inviteToken ? 'Validating invite and redirecting...' : 'Redirecting to sign in...'}</p>
+      <p>{inviteStatus || 'Redirecting to sign in...'}</p>
+      <p>App URL: {APP_URL}</p>
     </div>
   )
 }

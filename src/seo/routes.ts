@@ -1,7 +1,7 @@
 export const SITE_URL =
   (typeof import.meta !== 'undefined' && import.meta.env?.VITE_MARKETING_URL) ||
   process.env.VITE_MARKETING_URL ||
-  'https://www.easyops.co.za'
+  'https://easyops.co.za'
 
 export const APP_URL =
   (typeof import.meta !== 'undefined' && import.meta.env?.VITE_APP_URL) ||
@@ -20,7 +20,7 @@ export const ACTIVE_ROUTES: RouteMeta[] = [
     path: '/',
     title: 'EasyOps | Workforce Management Platform South Africa',
     description:
-      'Cloud-native workforce management platform designed for multi-site operations, shift scheduling, and statutory compliance.',
+      'Cloud-native workforce management platform purpose-built for South African multi-site operations, shift scheduling, and audit compliance.',
   },
   {
     path: '/features',
@@ -30,22 +30,63 @@ export const ACTIVE_ROUTES: RouteMeta[] = [
   },
   {
     path: '/schools',
-    title: 'Educational Institutions & Schools | EasyOps',
+    title: 'Workforce Management for Schools & Academies | EasyOps',
     description:
-      'Workforce management tailored for schools, multi-campus shift schedules, and academic staff operations.',
+      'Specialised shift scheduling, staff allocation, and compliance management for South African educational institutions.',
   },
   {
     path: '/pricing',
-    title: 'Transparent Pricing Plans | EasyOps',
-    description: 'Flexible workforce management pricing options for growing African enterprises.',
+    title: 'Plans & Pricing | EasyOps',
+    description: 'Transparent workforce management plans for growing businesses across Africa.',
   },
 ]
 
-export const NOINDEX_PREFIXES: string[] = ['/auth', '/api', '/login', '/error', '/workspace']
+export const NOINDEX_PREFIXES: string[] = [
+  '/app',
+  '/auth',
+  '/api',
+  '/login',
+  '/register',
+  '/reset-password',
+  '/accept-invite',
+  '/invite',
+  '/error',
+  '/workspace',
+]
 
 export const AUTH_SEO: RouteMeta = {
   path: '/login',
-  title: 'Sign In | EasyOps Platform',
-  description: 'Access your EasyOps workforce management portal.',
+  title: 'Sign In | EasyOps Portal',
+  description: 'Access your EasyOps workforce management workspace.',
   noindex: true,
+}
+
+export const NOT_FOUND_SEO: RouteMeta = {
+  path: '/404',
+  title: 'Page Not Found | EasyOps',
+  description: 'The requested page could not be found.',
+  noindex: true,
+}
+
+/**
+ * Resolves SEO metadata for a given path, defaulting to NOINDEX policies for app/auth routes.
+ */
+export function resolveSeo(path: string): RouteMeta {
+  if (path === '/login' || path === '/auth/callback') {
+    return AUTH_SEO
+  }
+
+  const isNoIndex = NOINDEX_PREFIXES.some((prefix) => path.startsWith(prefix))
+  const matchedRoute = ACTIVE_ROUTES.find((r) => r.path === path)
+
+  if (matchedRoute) {
+    return { ...matchedRoute, noindex: isNoIndex || matchedRoute.noindex }
+  }
+
+  return {
+    path,
+    title: 'EasyOps Platform',
+    description: 'EasyOps Workforce Management Platform',
+    noindex: isNoIndex,
+  }
 }

@@ -1,12 +1,14 @@
 ﻿import React, { useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { Auth0Provider } from '@auth0/auth0-react'
 import { LoginPage } from './pages/LoginPage'
 import DashboardRouter from './pages/dashboard/DashboardRouter'
 import ProtectedRoute from './components/ProtectedRoute'
 import { AuthProvider } from './contexts/AuthContext'
 
 const APP_HOST = 'app.easyops.co.za'
-const APP_URL = (import.meta.env.VITE_APP_URL || `https://${APP_HOST}`).replace(/\/+$/, '')
+const MARKETING_URL = import.meta.env.VITE_MARKETING_URL || 'https://easyops.co.za'
+const APP_URL = import.meta.env.VITE_APP_URL || 'https://app.easyops.co.za'
 
 function isAppHost(): boolean {
   if (typeof window === 'undefined') return true
@@ -20,19 +22,19 @@ interface OriginGuardProps {
 
 const OriginGuard: React.FC<OriginGuardProps> = ({ children }) => {
   const location = useLocation()
-  const onAppHost = isAppHost()
 
   useEffect(() => {
-    if (!onAppHost) {
+    if (!isAppHost()) {
       const targetUrl = `${APP_URL}${location.pathname}${location.search}${location.hash}`
       window.location.replace(targetUrl)
     }
-  }, [onAppHost, location.pathname, location.search, location.hash])
+  }, [location])
 
-  if (!onAppHost) {
+  if (!isAppHost()) {
     return (
       <div>
-        <p>Redirecting to EasyOps Application...</p>
+        <p>Redirecting to EasyOps Application Portal...</p>
+        <a href={MARKETING_URL}>Back to EasyOps</a>
       </div>
     )
   }
@@ -41,28 +43,39 @@ const OriginGuard: React.FC<OriginGuardProps> = ({ children }) => {
 }
 
 export function App(): React.ReactElement {
+  const auth0Domain = import.meta.env.VITE_AUTH0_DOMAIN as string
+  const auth0ClientId = import.meta.env.VITE_AUTH0_CLIENT_ID as string
+  const auth0Audience = import.meta.env.VITE_AUTH0_AUDIENCE as string
+
   return (
-    <BrowserRouter>
+    <Auth0Provider
+      domain={auth0Domain}
+      clientId={auth0ClientId}
+      authorizationParams={{
+        redirect_uri: window.location.origin,
+        audience: auth0Audience,
+      }}
+    >
       <AuthProvider>
-        <OriginGuard>
-          <Routes>
-            <Route path="/login" element={<LoginPage />} />
-            <Route
-              path="/app"
-              element={
-                <ProtectedRoute>
-                  <DashboardRouter />
-                </ProtectedRoute>
-              }
-            />
-            {/* Mount /app/onboarding and your remaining /app/* & public routes here */}
-            <Route path="/dashboard" element={<Navigate to="/app" replace />} />
-            <Route path="/" element={<Navigate to="/app" replace />} />
-            <Route path="*" element={<Navigate to="/app" replace />} />
-          </Routes>
-        </OriginGuard>
+        <BrowserRouter>
+          <OriginGuard>
+            <Routes>
+              <Route path="/login" element={<LoginPage />} />
+              <Route
+                path="/dashboard/*"
+                element={
+                  <ProtectedRoute>
+                    <DashboardRouter />
+                  </ProtectedRoute>
+                }
+              />
+              <Route path="/" element={<Navigate to="/dashboard" replace />} />
+              <Route path="*" element={<Navigate to="/dashboard" replace />} />
+            </Routes>
+          </OriginGuard>
+        </BrowserRouter>
       </AuthProvider>
-    </BrowserRouter>
+    </Auth0Provider>
   )
 }
 

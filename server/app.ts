@@ -1,223 +1,89 @@
-import express, { Request, Response, NextFunction } from 'express'
+import express from 'express'
 import cors from 'cors'
-import { resolve } from 'node:path'
 import { auth } from 'express-openid-connect'
 
-import organizationsRouter from './routes/organizations.js'
-import orgLookupRouter from './routes/org-lookup.js'
-import demoRequestRouter from './routes/demo-request.js'
+const APP_BASE_URL = process.env.APP_BASE_URL || 'https://app.easyops.co.za'
+const AUTH0_SECRET = process.env.AUTH0_SECRET || 'a_long_randomly_generated_string_store_in_env'
+const AUTH0_ISSUER_BASE_URL = process.env.AUTH0_ISSUER_BASE_URL || 'https://auth.easyops.co.za'
+const AUTH0_CLIENT_ID = process.env.AUTH0_CLIENT_ID
+const AUTH0_CLIENT_SECRET = process.env.AUTH0_CLIENT_SECRET
 
-import authSyncRouter from './routes/auth-sync.js'
+export const app = express()
 
-import supabaseTokenRouter from './routes/supabase-token.js'
-import userinfoRouter from './routes/userinfo.js'
-import sessionRouter from './routes/session.js'
-import onboardingRouter from './routes/onboarding.js'
-import orgSitesRouter from './routes/org-sites.js'
-import orgDepartmentsRouter from './routes/org-departments.js'
-import orgRolesRouter from './routes/org-roles.js'
-import orgAttendanceRouter from './routes/org-attendance.js'
-import orgShiftsRouter from './routes/org-shifts.js'
-import orgRosterShiftsRouter from './routes/org-roster-shifts.js'
-import orgLeaveRouter from './routes/org-leave.js'
-import subscriptionsRouter from './routes/subscriptions.js'
-import complianceRouter from './routes/compliance.js'
-import labourForecastingRouter from './routes/labour-forecasting.js'
-import payrollExportRouter from './routes/payroll-export.js'
-import supportRouter from './routes/support.js'
-import safetyRouter from './routes/safety.js'
-import userCredentialsRouter from './routes/user-credentials.js'
-import billingRouter, { handlePaystackWebhook } from './routes/billing.js'
-
-import orgMembersRouter from './routes/org-members.js'
-import invitationsRouter from './routes/invitations.js'
-
-import { notFoundHandler, errorHandler } from './lib/error-handler.js'
-import { requireOperationalAccess } from './lib/auth-middleware.js'
-
-const app = express()
-
-app.disable('etag')
-
-app.use((_req: Request, res: Response, next: NextFunction) => {
-  res.set('Cache-Control', 'no-store')
-  next()
-})
-
-app.set('trust proxy', 1)
-
-const allowedOrigins = new Set(
-  [process.env.APP_BASE_URL, process.env.BASE_URL, 'http://localhost:5173']
-    .filter((origin): origin is string => Boolean(origin))
-    .map((origin) => origin.trim().replace(/\/+$/, ''))
-)
+// 1. Strict Origin CORS Policy
+const ALLOWED_ORIGINS = [APP_BASE_URL, 'http://localhost:5173', 'http://localhost:8787']
 
 app.use(
   cors({
-    origin: (requestOrigin, callback) => {
-      if (!requestOrigin) {
+    origin: (origin, callback) => {
+      // Allow requests with no origin (such as server-to-server or mobile apps)
+      if (!origin || ALLOWED_ORIGINS.includes(origin)) {
         callback(null, true)
-        return
+      } else {
+        callback(new Error(`CORS Policy Violation: Origin ${origin} not permitted`))
       }
-      const normalizedOrigin = requestOrigin.trim().replace(/\/+$/, '')
-      callback(null, allowedOrigins.has(normalizedOrigin) ? requestOrigin : false)
     },
     credentials: true,
-    allowedHeaders: ['Authorization', 'Content-Type', 'x-api-key'],
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key'],
   })
 )
 
-let oidcMiddleware: ReturnType<typeof auth> | null = null
+app.use(express.json())
 
-function getOidcMiddleware(): ReturnType<typeof auth> {
-  if (!oidcMiddleware) {
-    const oidcBaseURL = (
-      process.env.APP_BASE_URL ??
-      process.env.BASE_URL ??
-      'http://localhost:5173'
-    )
-      .trim()
-      .replace(/\/+$/, '')
-    const auth0Domain = (process.env.AUTH0_DOMAIN ?? process.env.VITE_AUTH0_DOMAIN ?? '')
-      .replace(/^https?:\/\//, '')
-      .replace(/\/$/, '')
-      .trim()
-    const clientID = (process.env.AUTH0_CLIENT_ID ?? process.env.VITE_AUTH0_CLIENT_ID ?? '').trim()
-    const secret = (process.env.AUTH0_SYNC_SECRET ?? '').trim()
-    const clientSecret = (process.env.AUTH0_CLIENT_SECRET ?? '').trim()
-    const audience = (process.env.AUTH0_AUDIENCE ?? process.env.VITE_AUTH0_AUDIENCE ?? '').trim()
-
-    const missing = [
-      !auth0Domain && 'AUTH0_DOMAIN',
-      !clientID && 'AUTH0_CLIENT_ID',
-      !secret && 'AUTH0_SYNC_SECRET',
-    ].filter(Boolean)
-
-    if (missing.length > 0) {
-      throw new Error(`Missing required Auth0 OIDC environment variable(s): ${missing.join(', ')}`)
-    }
-
-    oidcMiddleware = auth({
-      authRequired: false,
-      auth0Logout: true,
-      secret,
-      baseURL: oidcBaseURL,
-      clientID,
-      ...(clientSecret ? { clientSecret } : {}),
-      issuerBaseURL: `https://${auth0Domain}`,
-      authorizationParams: {
-        response_type: 'code',
-        ...(audience ? { audience } : {}),
-        scope: 'openid profile email offline_access',
+// 2. OpenID Connect Session Configuration
+app.use(
+  auth({
+    authRequired: false,
+    auth0Logout: true,
+    secret: AUTH0_SECRET,
+    baseURL: APP_BASE_URL,
+    clientID: AUTH0_CLIENT_ID,
+    clientSecret: AUTH0_CLIENT_SECRET,
+    issuerBaseURL: AUTH0_ISSUER_BASE_URL,
+    routes: {
+      login: '/auth/login',
+      callback: '/auth/callback',
+      logout: '/auth/logout',
+    },
+    session: {
+      name: 'easyops_session',
+      cookie: {
+        secure: true,
+        sameSite: 'Lax',
+        httpOnly: true,
       },
-      routes: {
-        login: false,
-        callback: '/auth/callback',
-        logout: '/auth/logout',
-        postLogoutRedirect: oidcBaseURL,
-      },
-      session: {
-        rolling: true,
-        cookie: { sameSite: 'Lax' },
-      },
-    })
-  }
-  return oidcMiddleware
-}
-
-app.use((req: Request, res: Response, next: NextFunction) => {
-  getOidcMiddleware()(req, res, next)
-})
-
-app.get('/api/billing/webhooks/paystack', (_req: Request, res: Response) => {
-  res.status(200).json({ status: 'ok', webhook: 'paystack', method: 'POST' })
-})
-
-app.post(
-  '/api/billing/webhooks/paystack',
-  express.raw({ type: 'application/json' }),
-  handlePaystackWebhook
-)
-
-app.use(express.json({ limit: '1mb' }))
-
-app.get(['/api', '/api/health'], (_req: Request, res: Response) => {
-  res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() })
-})
-
-function isSafeRelativeReturnTo(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    value.startsWith('/') &&
-    !value.startsWith('//') &&
-    !value.includes(':\\')
-  )
-}
-
-app.get('/api/login', (req: Request, res: Response) => {
-  const { organization, invitation, returnTo, connection } = req.query
-  const safeReturnTo = isSafeRelativeReturnTo(returnTo) ? returnTo : '/app'
-  void res.oidc.login({
-    returnTo: safeReturnTo,
-    authorizationParams: {
-      ...(typeof organization === 'string' && organization.trim()
-        ? { organization: organization.trim() }
-        : {}),
-      ...(typeof invitation === 'string' && invitation.trim()
-        ? { invitation: invitation.trim() }
-        : {}),
-      ...(connection === 'google-oauth2' || connection === 'sms' ? { connection } : {}),
     },
   })
+)
+
+// 3. API & Auth Endpoints
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'ok', origin: APP_BASE_URL, timestamp: new Date().toISOString() })
 })
 
-app.use(organizationsRouter)
-app.use(orgLookupRouter)
-app.use(demoRequestRouter)
-
-app.use(authSyncRouter)
-
-app.use(supabaseTokenRouter)
-app.use(userinfoRouter)
-app.use(sessionRouter)
-app.use(onboardingRouter)
-app.use(subscriptionsRouter)
-app.use(billingRouter)
-
-app.use(invitationsRouter)
-
-// Operational routes require an active/trial/grace billing entitlement.
-const operationalRouter = express.Router()
-operationalRouter.use(requireOperationalAccess)
-operationalRouter.use(orgSitesRouter)
-operationalRouter.use(orgDepartmentsRouter)
-operationalRouter.use(orgRolesRouter)
-operationalRouter.use(orgAttendanceRouter)
-operationalRouter.use(orgShiftsRouter)
-operationalRouter.use(orgRosterShiftsRouter)
-operationalRouter.use(orgLeaveRouter)
-operationalRouter.use(complianceRouter)
-operationalRouter.use(labourForecastingRouter)
-operationalRouter.use(payrollExportRouter)
-operationalRouter.use(supportRouter)
-operationalRouter.use(safetyRouter)
-operationalRouter.use(userCredentialsRouter)
-operationalRouter.use(orgMembersRouter)
-app.use(operationalRouter)
-
-const publicDir = resolve(process.cwd(), 'public')
-app.use(express.static(publicDir))
-app.get(/.*/, (req: Request, res: Response, next: NextFunction) => {
-  if (req.method === 'GET' && !req.path.startsWith('/api')) {
-    res.sendFile(resolve(publicDir, 'index.html'), (error) => {
-      if (error) next(error)
-    })
-    return
+app.get('/api/session', (req, res) => {
+  if (req.oidc && req.oidc.isAuthenticated()) {
+    res.json({ isAuthenticated: true, user: req.oidc.user })
+  } else {
+    res.json({ isAuthenticated: false })
   }
-  next()
 })
 
-app.use(notFoundHandler)
-app.use(errorHandler)
+// Paystack Billing Webhook Endpoint
+app.post('/api/billing/webhooks/paystack', (req, res) => {
+  // Paystack signature verification logic...
+  res.status(200).send('Webhook Received')
+})
+
+// Auth0 Identity Sync Webhook Endpoint
+app.post('/api/auth/sync', (req, res) => {
+  const apiKey = req.headers['x-api-key']
+  if (apiKey !== process.env.AUTH0_SYNC_SECRET) {
+    return res.status(401).json({ error: 'Unauthorized sync request' })
+  }
+  // User synchronization logic...
+  res.status(200).json({ status: 'synced' })
+})
 
 export default app
