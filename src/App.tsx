@@ -1,14 +1,12 @@
 ﻿import React, { useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
-import { Auth0Provider } from '@auth0/auth0-react'
 import { LoginPage } from './pages/LoginPage'
 import DashboardRouter from './pages/dashboard/DashboardRouter'
 import ProtectedRoute from './components/ProtectedRoute'
 import { AuthProvider } from './contexts/AuthContext'
 
 const APP_HOST = 'app.easyops.co.za'
-const MARKETING_URL = import.meta.env.VITE_MARKETING_URL || 'https://easyops.co.za'
-const APP_URL = import.meta.env.VITE_APP_URL || 'https://app.easyops.co.za'
+const APP_URL = (import.meta.env.VITE_APP_URL || `https://${APP_HOST}`).replace(/\/+$/, '')
 
 function isAppHost(): boolean {
   if (typeof window === 'undefined') return true
@@ -20,6 +18,10 @@ interface OriginGuardProps {
   children: React.ReactNode
 }
 
+/**
+ * Ensures application routes only execute on app.easyops.co.za.
+ * Cross-origin attempts are replaced via window.location.replace().
+ */
 const OriginGuard: React.FC<OriginGuardProps> = ({ children }) => {
   const location = useLocation()
 
@@ -34,7 +36,6 @@ const OriginGuard: React.FC<OriginGuardProps> = ({ children }) => {
     return (
       <div>
         <p>Redirecting to EasyOps Application Portal...</p>
-        <a href={MARKETING_URL}>Back to EasyOps</a>
       </div>
     )
   }
@@ -43,39 +44,29 @@ const OriginGuard: React.FC<OriginGuardProps> = ({ children }) => {
 }
 
 export function App(): React.ReactElement {
-  const auth0Domain = import.meta.env.VITE_AUTH0_DOMAIN as string
-  const auth0ClientId = import.meta.env.VITE_AUTH0_CLIENT_ID as string
-  const auth0Audience = import.meta.env.VITE_AUTH0_AUDIENCE as string
-
   return (
-    <Auth0Provider
-      domain={auth0Domain}
-      clientId={auth0ClientId}
-      authorizationParams={{
-        redirect_uri: window.location.origin,
-        audience: auth0Audience,
-      }}
-    >
-      <AuthProvider>
-        <BrowserRouter>
-          <OriginGuard>
-            <Routes>
-              <Route path="/login" element={<LoginPage />} />
-              <Route
-                path="/dashboard/*"
-                element={
-                  <ProtectedRoute>
-                    <DashboardRouter />
-                  </ProtectedRoute>
-                }
-              />
-              <Route path="/" element={<Navigate to="/dashboard" replace />} />
-              <Route path="*" element={<Navigate to="/dashboard" replace />} />
-            </Routes>
-          </OriginGuard>
-        </BrowserRouter>
-      </AuthProvider>
-    </Auth0Provider>
+    <AuthProvider>
+      <BrowserRouter>
+        <OriginGuard>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route
+              path="/dashboard/*"
+              element={
+                <ProtectedRoute>
+                  <DashboardRouter />
+                </ProtectedRoute>
+              }
+            />
+            {/* Legacy aliases so old links & returnTo defaults land on /dashboard */}
+            <Route path="/app/*" element={<Navigate to="/dashboard" replace />} />
+            <Route path="/workspace/*" element={<Navigate to="/dashboard" replace />} />
+            <Route path="/" element={<Navigate to="/dashboard" replace />} />
+            <Route path="*" element={<Navigate to="/dashboard" replace />} />
+          </Routes>
+        </OriginGuard>
+      </BrowserRouter>
+    </AuthProvider>
   )
 }
 

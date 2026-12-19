@@ -1,89 +1,91 @@
-import express from 'express'
+import express, { Request, Response } from 'express'
 import cors from 'cors'
 import { auth } from 'express-openid-connect'
 
-const APP_BASE_URL = process.env.APP_BASE_URL || 'https://app.easyops.co.za'
-const AUTH0_SECRET = process.env.AUTH0_SECRET || 'a_long_randomly_generated_string_store_in_env'
-const AUTH0_ISSUER_BASE_URL = process.env.AUTH0_ISSUER_BASE_URL || 'https://auth.easyops.co.za'
-const AUTH0_CLIENT_ID = process.env.AUTH0_CLIENT_ID
-const AUTH0_CLIENT_SECRET = process.env.AUTH0_CLIENT_SECRET
+const app = express()
 
-export const app = express()
+const IS_PROD = process.env.NODE_ENV === 'production'
+const APP_BASE_URL = (process.env.APP_BASE_URL ?? process.env.BASE_URL ?? 'http://localhost:5173')
+  .trim()
+  .replace(/\/+$/, '')
 
-// 1. Strict Origin CORS Policy
-const ALLOWED_ORIGINS = [APP_BASE_URL, 'http://localhost:5173', 'http://localhost:8787']
+const SESSION_SECRET = process.env.AUTH0_SESSION_SECRET
+if (!SESSION_SECRET && IS_PROD) {
+  throw new Error('AUTH0_SESSION_SECRET must be set in production')
+}
+
+const ALLOWED_ORIGINS = new Set(
+  [
+    APP_BASE_URL,
+    'https://app.easyops.co.za',
+    ...(IS_PROD ? [] : ['http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:8787']),
+  ].map((u) => u.replace(/\/+$/, ''))
+)
 
 app.use(
   cors({
-    origin: (origin, callback) => {
-      // Allow requests with no origin (such as server-to-server or mobile apps)
-      if (!origin || ALLOWED_ORIGINS.includes(origin)) {
+    origin: (requestOrigin, callback) => {
+      if (!requestOrigin || ALLOWED_ORIGINS.has(requestOrigin.replace(/\/+$/, ''))) {
         callback(null, true)
       } else {
-        callback(new Error(`CORS Policy Violation: Origin ${origin} not permitted`))
+        callback(new Error('CORS Not Allowed'))
       }
     },
     credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key'],
   })
 )
 
-app.use(express.json())
+const issuerHost = (process.env.VITE_AUTH0_DOMAIN ?? process.env.AUTH0_ISSUER_BASE_URL ?? '')
+  .replace(/^https?:\/\//, '')
+  .replace(/\/+$/, '')
 
-// 2. OpenID Connect Session Configuration
 app.use(
   auth({
     authRequired: false,
     auth0Logout: true,
-    secret: AUTH0_SECRET,
+    secret: SESSION_SECRET || 'dev-only-session-secret-change-me-32b',
     baseURL: APP_BASE_URL,
-    clientID: AUTH0_CLIENT_ID,
-    clientSecret: AUTH0_CLIENT_SECRET,
-    issuerBaseURL: AUTH0_ISSUER_BASE_URL,
+    clientID: process.env.AUTH0_CLIENT_ID,
+    clientSecret: process.env.AUTH0_CLIENT_SECRET,
+    issuerBaseURL: `https://${issuerHost}`,
     routes: {
-      login: '/auth/login',
+      login: false,
       callback: '/auth/callback',
       logout: '/auth/logout',
+      postLogoutRedirect: APP_BASE_URL,
     },
     session: {
       name: 'easyops_session',
+      rolling: true,
       cookie: {
-        secure: true,
-        sameSite: 'Lax',
         httpOnly: true,
+        sameSite: 'Lax',
+        secure: IS_PROD,
       },
     },
   })
 )
 
-// 3. API & Auth Endpoints
-app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', origin: APP_BASE_URL, timestamp: new Date().toISOString() })
-})
-
-app.get('/api/session', (req, res) => {
-  if (req.oidc && req.oidc.isAuthenticated()) {
-    res.json({ isAuthenticated: true, user: req.oidc.user })
-  } else {
-    res.json({ isAuthenticated: false })
+function sanitizeServerReturnTo(urlParam: unknown): string {
+  if (typeof urlParam !== 'string') return '/dashboard'
+  if (urlParam.startsWith('/') && !urlParam.startsWith('//') && !urlParam.includes(':\\')) {
+    return urlParam
   }
-})
+  return '/dashboard'
+}
 
-// Paystack Billing Webhook Endpoint
-app.post('/api/billing/webhooks/paystack', (req, res) => {
-  // Paystack signature verification logic...
-  res.status(200).send('Webhook Received')
-})
+app.get('/api/login', (req: Request, res: Response) => {
+  const { organization, invitation, returnTo, connection } = req.query
+  const safeReturnTo = sanitizeServerReturnTo(returnTo)
 
-// Auth0 Identity Sync Webhook Endpoint
-app.post('/api/auth/sync', (req, res) => {
-  const apiKey = req.headers['x-api-key']
-  if (apiKey !== process.env.AUTH0_SYNC_SECRET) {
-    return res.status(401).json({ error: 'Unauthorized sync request' })
-  }
-  // User synchronization logic...
-  res.status(200).json({ status: 'synced' })
+  void res.oidc.login({
+    returnTo: safeReturnTo,
+    authorizationParams: {
+      ...(typeof organization === 'string' ? { organization } : {}),
+      ...(typeof invitation === 'string' ? { invitation } : {}),
+      ...(connection === 'google-oauth2' || connection === 'sms' ? { connection } : {}),
+    },
+  })
 })
 
 export default app
