@@ -2,13 +2,16 @@ import { useCallback } from 'react'
 
 /** An HTTP error surfaced by {@link useOrgApi}'s `apiFetch`, carrying the response status code. */
 export class ApiError extends Error {
-  constructor(
-    public readonly status: number,
-    message: string
-  ) {
+  public readonly status: number
+  public readonly data?: unknown
+
+  constructor(status: number, message: string, data?: unknown) {
     super(message)
     this.name = 'ApiError'
+    this.status = status
+    this.data = data
   }
+
   get isRetryable(): boolean {
     return this.status >= 500 || this.status === 408 || this.status === 429
   }
@@ -64,9 +67,10 @@ function resolveApiBase(): string {
   const raw =
     env?.VITE_APP_BASE_URL?.trim() ||
     env?.VITE_API_BASE_URL?.trim() ||
-    env?.APP_BASE_URL?.trim() ||
+    env?.VITE_APP_URL?.trim() ||
     '/api'
-  return raw.replace(/\/+$/, '')
+  const trimmed = raw.replace(/\/+$/, '')
+  return trimmed.endsWith('/api') ? trimmed : `${trimmed}/api`
 }
 
 function joinApiUrl(apiBase: string, path: string): string {
@@ -113,9 +117,8 @@ function createRequestSignal(
 }
 
 /**
- * Fetch wrapper for the Express API: resolves the API base URL, sends the
- * session cookie, normalizes `/api` prefixes, enforces timeouts, and exposes
- * the Supabase token exchange helper.
+ * Memoized API fetcher with cookie credentials, timeout handling,
+ * normalized `/api` routing, and Supabase token exchange.
  */
 export function useOrgApi() {
   const apiFetch = useCallback(
@@ -162,23 +165,26 @@ export function useOrgApi() {
       }
 
       const rawText = await response.text()
+      let parsedBody: { error?: string; message?: string; code?: string } | null = null
+
+      if (rawText) {
+        try {
+          parsedBody = JSON.parse(rawText) as {
+            error?: string
+            message?: string
+            code?: string
+          }
+        } catch {
+          parsedBody = null
+        }
+      }
 
       if (!response.ok) {
-        let message = `${response.status} ${response.statusText}`
-        let parsedBody: { error?: string; message?: string; code?: string } | null = null
-
-        if (rawText) {
-          try {
-            parsedBody = JSON.parse(rawText) as {
-              error?: string
-              message?: string
-              code?: string
-            }
-            message = parsedBody?.error ?? parsedBody?.message ?? message
-          } catch {
-            message = rawText.slice(0, 300)
-          }
-        }
+        const fallbackMessage = `${response.status} ${response.statusText}`
+        const message =
+          parsedBody?.error ??
+          parsedBody?.message ??
+          (rawText ? rawText.slice(0, 300) : fallbackMessage)
 
         // Trial lapsed without a confirmed payment method: keep billing reachable.
         if (
@@ -190,11 +196,11 @@ export function useOrgApi() {
           window.location.assign(BILLING_PATH)
         }
 
-        throw new ApiError(response.status, message)
+        throw new ApiError(response.status, message, parsedBody ?? (rawText || undefined))
       }
 
       if (!rawText) return null
-      return JSON.parse(rawText) as T
+      return (parsedBody ?? JSON.parse(rawText)) as T
     },
     []
   )
