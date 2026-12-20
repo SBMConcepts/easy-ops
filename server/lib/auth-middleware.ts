@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-namespace */
 import { Request, Response, NextFunction } from 'express'
-import { OrgRole, Permission, ROLE_PERMISSIONS } from './permissions.js'
+import { OrgRole, Permission, roleHasPermission } from './permissions.js'
 import { hasMinRole, normalizeRole } from './rbac.js'
 
 const CLAIM_NS = (
@@ -29,6 +29,22 @@ declare global {
   }
 }
 
+export interface AuthContext {
+  userId?: string
+  auth0UserId?: string
+  orgId?: string | null
+  auth0OrgId?: string | null
+  role?: string | null
+  roles?: string[]
+  permissions?: string[]
+}
+
+export interface AuthedRequest extends Omit<Request, 'orgId'> {
+  auth?: AuthContext
+  orgId?: string | null
+  role?: string | null
+}
+
 export function requireAuth(req: Request, res: Response, next: NextFunction) {
   if (!req.oidc || !req.oidc.isAuthenticated() || !req.oidc.user) {
     return res.status(401).json({ error: 'Unauthorized: Valid OIDC session required.' })
@@ -44,14 +60,26 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
 
   const roleClaim = oidcUser[`${CLAIM_NS}role`] ?? oidcUser.role
   const orgClaim = oidcUser[`${CLAIM_NS}org_id`] ?? oidcUser.org_id
+  const role = normalizeRole(roleClaim)
+  const auth0OrgId = typeof orgClaim === 'string' ? orgClaim.trim() : ''
 
   req.user = {
     id: sub,
     email,
     name: typeof oidcUser.name === 'string' && oidcUser.name ? oidcUser.name : email,
-    role: normalizeRole(roleClaim),
-    auth0_org_id: typeof orgClaim === 'string' ? orgClaim : '',
+    role,
+    auth0_org_id: auth0OrgId,
     auth0_user_id: sub,
+  }
+
+  const authedReq = req as AuthedRequest
+  authedReq.role = role
+  authedReq.auth = {
+    userId: sub,
+    auth0UserId: sub,
+    orgId: auth0OrgId || null,
+    auth0OrgId: auth0OrgId || null,
+    role,
   }
 
   return next()
@@ -63,6 +91,11 @@ export function requireOrg(req: Request, res: Response, next: NextFunction) {
     return res.status(400).json({ error: 'Missing organization context (auth0_org_id).' })
   }
   req.orgId = orgId
+  const authedReq = req as AuthedRequest
+  if (authedReq.auth) {
+    authedReq.auth.orgId = orgId
+    authedReq.auth.auth0OrgId = orgId
+  }
   return next()
 }
 
@@ -91,8 +124,7 @@ export function requirePermission(permission: Permission) {
     if (!req.user) {
       return res.status(401).json({ error: 'Unauthorized.' })
     }
-    const userPermissions = ROLE_PERMISSIONS[req.user.role] ?? []
-    if (!userPermissions.includes(permission)) {
+    if (!roleHasPermission(req.user.role, permission)) {
       return res.status(403).json({
         error: `Forbidden: Missing required permission '${permission}'.`,
       })
@@ -105,7 +137,11 @@ export function requirePermission(permission: Permission) {
  * Validates active subscription status before granting access to operational features.
  */
 export function requireOperationalAccess(req: Request, res: Response, next: NextFunction) {
-  const oidcUser = req.oidc?.user as Record<string, unknown> | undefined
+  if (!req.oidc || !req.oidc.isAuthenticated() || !req.user) {
+    return res.status(401).json({ error: 'Unauthorized: Valid OIDC session required.' })
+  }
+
+  const oidcUser = req.oidc.user as Record<string, unknown> | undefined
   const rawStatus =
     oidcUser?.[`${CLAIM_NS}subscription_status`] ?? oidcUser?.subscription_status ?? 'active'
   const status = typeof rawStatus === 'string' ? rawStatus.toLowerCase() : 'active'

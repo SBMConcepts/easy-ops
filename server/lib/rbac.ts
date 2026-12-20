@@ -1,6 +1,7 @@
 export type OrgRole = 'owner' | 'admin' | 'manager' | 'member'
+export type AccessRole = 'owner' | 'admin' | 'manager' | 'member' | 'viewer'
 
-export type Permission =
+export type CorePermission =
   | 'read:attendance'
   | 'write:attendance'
   | 'read:roster'
@@ -12,6 +13,31 @@ export type Permission =
   | 'manage:billing'
   | 'manage:organization'
   | 'manage:sites'
+
+export type ExtendedPermission =
+  | 'read:org_leave'
+  | 'write:org_leave'
+  | 'read:org_attendance'
+  | 'read:labour_forecasts'
+  | 'write:labour_forecasts'
+  | 'read:labour_alerts'
+  | 'write:labour_alerts'
+  | 'read:payroll_exports'
+  | 'write:payroll_exports'
+  | 'read:safety_templates'
+  | 'write:safety_templates'
+  | 'delete:safety_templates'
+  | 'read:safety_checklists'
+  | 'write:safety_checklists'
+  | 'read:incident_reports'
+  | 'write:incident_reports'
+  | 'read:support_tickets'
+  | 'write:support_tickets'
+  | 'write:support_messages'
+  | 'read:csm_assignments'
+  | 'write:csm_assignments'
+
+export type Permission = CorePermission | ExtendedPermission
 
 export const ROLE_RANK: Record<OrgRole, number> = {
   member: 1,
@@ -33,6 +59,27 @@ export const ROLE_PERMISSIONS: Record<OrgRole, readonly Permission[]> = {
     'manage:billing',
     'manage:organization',
     'manage:sites',
+    'read:org_leave',
+    'write:org_leave',
+    'read:org_attendance',
+    'read:labour_forecasts',
+    'write:labour_forecasts',
+    'read:labour_alerts',
+    'write:labour_alerts',
+    'read:payroll_exports',
+    'write:payroll_exports',
+    'read:safety_templates',
+    'write:safety_templates',
+    'delete:safety_templates',
+    'read:safety_checklists',
+    'write:safety_checklists',
+    'read:incident_reports',
+    'write:incident_reports',
+    'read:support_tickets',
+    'write:support_tickets',
+    'write:support_messages',
+    'read:csm_assignments',
+    'write:csm_assignments',
   ],
   admin: [
     'read:attendance',
@@ -44,6 +91,25 @@ export const ROLE_PERMISSIONS: Record<OrgRole, readonly Permission[]> = {
     'read:compliance',
     'write:invitations',
     'manage:sites',
+    'read:org_leave',
+    'write:org_leave',
+    'read:org_attendance',
+    'read:labour_forecasts',
+    'write:labour_forecasts',
+    'read:labour_alerts',
+    'write:labour_alerts',
+    'read:payroll_exports',
+    'write:payroll_exports',
+    'read:safety_templates',
+    'write:safety_templates',
+    'read:safety_checklists',
+    'write:safety_checklists',
+    'read:incident_reports',
+    'write:incident_reports',
+    'read:support_tickets',
+    'write:support_tickets',
+    'write:support_messages',
+    'read:csm_assignments',
   ],
   manager: [
     'read:attendance',
@@ -53,8 +119,28 @@ export const ROLE_PERMISSIONS: Record<OrgRole, readonly Permission[]> = {
     'read:leave',
     'write:leave',
     'read:compliance',
+    'read:org_leave',
+    'read:org_attendance',
+    'read:labour_forecasts',
+    'read:labour_alerts',
+    'read:safety_templates',
+    'read:safety_checklists',
+    'write:safety_checklists',
+    'read:incident_reports',
+    'write:incident_reports',
+    'read:support_tickets',
+    'write:support_messages',
   ],
-  member: ['read:attendance', 'read:roster', 'read:leave'],
+  member: [
+    'read:attendance',
+    'read:roster',
+    'read:leave',
+    'read:org_leave',
+    'read:safety_checklists',
+    'write:incident_reports',
+    'read:support_tickets',
+    'write:support_messages',
+  ],
 } as const
 
 export const INVITABLE_ROLES: readonly Exclude<OrgRole, 'owner'>[] = [
@@ -99,6 +185,20 @@ export function hasPermission(role: OrgRole | null | undefined, permission: Perm
     return false
   }
   return ROLE_PERMISSIONS[role].includes(permission)
+}
+
+export function roleHasPermission(
+  role: string | null | undefined,
+  permission: Permission
+): boolean {
+  if (typeof role !== 'string') {
+    return false
+  }
+  const normalized = role.trim().toLowerCase()
+  if (!isOrgRole(normalized)) {
+    return false
+  }
+  return ROLE_PERMISSIONS[normalized].includes(permission)
 }
 
 export function hasAllPermissions(
