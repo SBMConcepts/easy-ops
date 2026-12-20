@@ -11,6 +11,38 @@ import React, {
 } from 'react'
 import { useOrgApi } from '../hooks/useOrgApi'
 
+export type AuthRole = string | null
+
+export interface AuthRoleState {
+  role: AuthRole
+  roles: string[]
+  isOwner: boolean
+  isAdmin: boolean
+}
+
+export function useAuthRole(): AuthRoleState {
+  const { user, organization } = useAuth() as {
+    user?: { role?: string | null; roles?: string[] | null } | null
+    organization?: { role?: string | null } | null
+  }
+
+  const role = organization?.role ?? user?.role ?? user?.roles?.[0] ?? null
+  const roles = Array.from(
+    new Set(
+      [...(user?.roles ?? []), organization?.role, user?.role].filter((entry): entry is string =>
+        Boolean(entry)
+      )
+    )
+  )
+
+  return {
+    role,
+    roles,
+    isOwner: role === 'owner' || roles.includes('owner'),
+    isAdmin: role === 'admin' || roles.includes('admin'),
+  }
+}
+
 export type OrgRole = 'owner' | 'admin' | 'manager' | 'member'
 
 export interface UserProfile {

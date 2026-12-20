@@ -11,6 +11,11 @@ export interface SchoolRoiOutputs {
   projectedAnnualSavingsZar: number
   hoursSavedPerMonth: number
 }
+export const ADMIN_HOURLY_RATE = 185 // ZAR / hour fallback assumption
+export const ADMIN_HOURS_PER_STAFF = 1.5 // hours / staff / month
+export const PAYROLL_LEAKAGE_RATE = 0.015 // 1.5% attendance/shift leakage
+export const SCHOOL_DAYS_PER_MONTH = 21
+export const TRIPS_PER_VEHICLE_PER_DAY = 2
 
 const WEEKS_PER_MONTH = 52 / 12
 const BCEA_STANDARD_WEEKLY_HOURS = 45
