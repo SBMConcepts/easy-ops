@@ -1,199 +1,203 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import { useState } from 'react'
+import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useAuth } from '../contexts/AuthContext'
+import { Building2, CheckCircle, AlertCircle, Loader2, MapPin } from 'lucide-react'
 import { useOrgApi } from '../hooks/useOrgApi'
-import { ArrowLeft, ArrowRight, Loader2 } from 'lucide-react'
-import { toast } from 'sonner'
+import { useAuth } from '../contexts/AuthContext'
 
-import CompanyStep, { type CompanyData } from '../components/onboarding/CompanyStep'
-import SitesStep, { type SiteData } from '../components/onboarding/SitesStep'
-import DepartmentsStep, { type DepartmentData } from '../components/onboarding/DepartmentsStep'
-import RolesStep, { type RoleData } from '../components/onboarding/RolesStep'
-import ShiftsStep, { type ShiftData, type WorkRules } from '../components/onboarding/ShiftsStep'
-import CheckInMethodsStep, {
-  type CheckInSettings,
-} from '../components/onboarding/CheckInMethodsStep'
-import ReviewStep from '../components/onboarding/ReviewStep'
-import '../styles/onboarding.css'
+interface OnboardingResponse {
+  organization?: {
+    id: string
+    auth0_org_id: string
+    name: string
+  }
+  site?: {
+    id: string
+    name: string
+  }
+}
 
-const LAST_STEP = 6
-
-const STEP_LABELS = ['Company', 'Sites', 'Departments', 'Roles', 'Shifts', 'Methods', 'Review']
-
-/** Multi-step org setup wizard: company, sites, departments, roles, shifts, check-in methods, then review. */
-export default function Onboarding() {
-  const { organization, user, refreshUser } = useAuth()
+export const OnboardingPage: React.FC = () => {
   const { apiFetch } = useOrgApi()
+  const { organization, refreshSession } = useAuth()
   const navigate = useNavigate()
 
-  const [step, setStep] = useState(0)
-  const [saving, setSaving] = useState(false)
+  const [orgName, setOrgName] = useState(organization?.name ?? '')
+  const [siteName, setSiteName] = useState('')
+  const [location, setLocation] = useState('')
+  const [radiusMeters, setRadiusMeters] = useState('150')
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [completed, setCompleted] = useState(false)
 
-  // ── Form State ─────────────────────────────────────────────────────────────
-  const [company, setCompany] = useState<CompanyData>({
-    name: organization?.name || '',
-    country: 'South Africa',
-    industry: 'Technology',
-  })
-  const [sites, setSites] = useState<SiteData[]>([])
-  const [departments, setDepartments] = useState<DepartmentData[]>([])
-  const [roles, setRoles] = useState<RoleData[]>([])
-  const [shifts, setShifts] = useState<ShiftData[]>([])
-  const [workRules, setWorkRules] = useState<WorkRules>({ weeklyHoursLimit: 40, overtimeRate: 1.5 })
-  const [checkIn, setCheckIn] = useState<CheckInSettings>({
-    methods: {
-      qrEnabled: true,
-      biometricEnabled: false,
-      whatsappEnabled: false,
-      manualEnabled: false,
-      geofencingEnabled: false,
-      defaultGeofenceRadius: 200,
-    },
-  })
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setErrorMessage(null)
 
-  // ── Database Orchestration ─────────────────────────────────────────────────
-  const handleSubmit = async () => {
-    if (!organization || !user) return
-    setSaving(true)
+    const trimmedOrgName = orgName.trim()
+    const trimmedSiteName = siteName.trim()
+    const trimmedLocation = location.trim()
+    const parsedRadius = Number(radiusMeters)
 
+    if (!organization?.auth0_org_id && !trimmedOrgName) {
+      setErrorMessage('Enter an organization name to continue.')
+      return
+    }
+    if (!trimmedSiteName) {
+      setErrorMessage('Enter your first operational site name.')
+      return
+    }
+    if (!Number.isFinite(parsedRadius) || parsedRadius < 25 || parsedRadius > 5000) {
+      setErrorMessage('Geofence radius must be between 25 and 5,000 meters.')
+      return
+    }
+
+    setIsSubmitting(true)
     try {
-      await apiFetch('onboarding/complete', {
+      const response = await apiFetch('/api/onboarding', {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          company,
-          sites,
-          departments,
-          roles,
-          shifts,
-          workRules,
-          checkInMethods: checkIn.methods,
+          organization_name: trimmedOrgName || organization?.name,
+          site_name: trimmedSiteName,
+          location: trimmedLocation || 'Main Gate',
+          radius_meters: parsedRadius,
         }),
       })
 
-      toast.success('Workspace successfully provisioned!')
-      await refreshUser()
-      navigate('/app/workspace/members', { replace: true })
-    } catch (err: any) {
-      console.error('Provisioning Error:', err)
-      toast.error(err.message || 'Failed to complete configuration.')
+      const payload = (await response.json().catch(() => ({}))) as OnboardingResponse & {
+        error?: string
+      }
+
+      if (!response.ok) {
+        throw new Error(payload.error || `Onboarding failed (${response.status}).`)
+      }
+
+      await refreshSession()
+      setCompleted(true)
+      navigate('/app', { replace: true })
+    } catch (err: unknown) {
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Unable to complete workspace onboarding.'
+      )
     } finally {
-      setSaving(false)
+      setIsSubmitting(false)
     }
   }
 
-  const next = () => setStep((s) => Math.min(s + 1, LAST_STEP))
-  const back = () => setStep((s) => Math.max(s - 1, 0))
-
   return (
-    <div className="onboarding-page">
-      <div className="onboarding-container">
-        {/* Header Block with Progress Track */}
-        <div className="onboarding-header">
-          <h1 className="onboarding-title">Workspace Configuration</h1>
-          <p className="onboarding-subtitle">Setup your multi-tenant environment requirements.</p>
-          <div className="onboarding-progress">
-            <div
-              className="onboarding-progress__bar"
-              style={{ width: `${(step / LAST_STEP) * 100}%` }}
+    <main className="min-h-screen bg-slate-950 text-slate-100 px-4 py-12 flex items-center justify-center">
+      <div className="w-full max-w-lg rounded-2xl border border-slate-800 bg-slate-900 p-6 sm:p-8 shadow-xl space-y-6">
+        <header className="space-y-2">
+          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
+            <Building2 className="h-3.5 w-3.5" />
+            Workspace Setup
+          </div>
+          <h1 className="text-2xl font-semibold tracking-tight">Configure Your First Site</h1>
+          <p className="text-sm text-slate-400">
+            Provision your organization profile and geofence boundary before launching live shifts.
+          </p>
+        </header>
+
+        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+          <div className="space-y-1.5">
+            <label htmlFor="org-name" className="block text-sm font-medium text-slate-200">
+              Organization Name
+            </label>
+            <input
+              id="org-name"
+              type="text"
+              value={orgName}
+              onChange={(e) => setOrgName(e.target.value)}
+              placeholder="e.g. Highveld Logistics (Pty) Ltd"
+              disabled={isSubmitting}
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-slate-100 focus:border-emerald-400 focus:outline-none"
             />
           </div>
-        </div>
 
-        {/* Dynamic Horizontal Steps Indicator */}
-        <nav className="onboarding-steps-nav">
-          <ul className="onboarding-steps-nav__list">
-            {STEP_LABELS.map((label, index) => {
-              let statusModifier = 'onboarding-step-btn--upcoming'
-              if (index === step) {
-                statusModifier = 'onboarding-step-btn--active'
-              } else if (index < step) {
-                statusModifier = 'onboarding-step-btn--completed'
-              }
-
-              return (
-                <li key={index}>
-                  <button
-                    type="button"
-                    className={`onboarding-step-btn ${statusModifier}`}
-                    onClick={() => index < step && setStep(index)}
-                    disabled={index > step}
-                  >
-                    <span className="onboarding-step-btn__icon">{index + 1}</span>
-                    <span className="onboarding-step-btn__label">{label}</span>
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
-        </nav>
-
-        {/* Content Panel Area */}
-        <div className="onboarding-card">
-          <div className="onboarding-card__content" style={{ minHeight: '320px' }}>
-            {step === 0 && <CompanyStep data={company} onChange={setCompany} />}
-            {step === 1 && <SitesStep data={sites} onChange={setSites} />}
-            {step === 2 && (
-              <DepartmentsStep data={departments} onChange={setDepartments} sites={sites} />
-            )}
-            {step === 3 && <RolesStep data={roles} onChange={setRoles} />}
-            {step === 4 && (
-              <ShiftsStep
-                shifts={shifts}
-                workRules={workRules}
-                sites={sites}
-                onShiftsChange={setShifts}
-                onWorkRulesChange={setWorkRules}
-              />
-            )}
-            {step === 5 && <CheckInMethodsStep data={checkIn} onChange={setCheckIn} />}
-            {step === 6 && (
-              <ReviewStep
-                company={company}
-                sites={sites}
-                departments={departments}
-                roles={roles}
-                shifts={shifts}
-                checkInMethods={checkIn}
-                workRules={workRules}
-              />
-            )}
+          <div className="space-y-1.5">
+            <label htmlFor="site-name" className="block text-sm font-medium text-slate-200">
+              Primary Site Name
+            </label>
+            <input
+              id="site-name"
+              type="text"
+              required
+              value={siteName}
+              onChange={(e) => setSiteName(e.target.value)}
+              placeholder="e.g. Pretoria Distribution Hub"
+              disabled={isSubmitting}
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-slate-100 focus:border-emerald-400 focus:outline-none"
+            />
           </div>
-        </div>
 
-        {/* Layout Footing Actions */}
-        <footer className="onboarding-footer">
-          <button
-            type="button"
-            className="onboarding-footer__left-btn"
-            onClick={back}
-            disabled={step === 0 || saving}
-          >
-            <ArrowLeft className="onboarding-btn-icon--left" /> Back
-          </button>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label htmlFor="site-location" className="block text-sm font-medium text-slate-200">
+                Address / Area
+              </label>
+              <div className="relative">
+                <MapPin className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+                <input
+                  id="site-location"
+                  type="text"
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  placeholder="Samrand, Centurion"
+                  disabled={isSubmitting}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 py-2.5 pl-9 pr-3 text-sm text-slate-100 focus:border-emerald-400 focus:outline-none"
+                />
+              </div>
+            </div>
 
-          {step < LAST_STEP ? (
-            <button type="button" className="onboarding-footer__right-btn" onClick={next}>
-              Next <ArrowRight className="onboarding-btn-icon--right" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="onboarding-footer__saving-indicator"
-              onClick={handleSubmit}
-              disabled={saving}
+            <div className="space-y-1.5">
+              <label htmlFor="radius-meters" className="block text-sm font-medium text-slate-200">
+                Geofence Radius (m)
+              </label>
+              <input
+                id="radius-meters"
+                type="number"
+                min={25}
+                max={5000}
+                value={radiusMeters}
+                onChange={(e) => setRadiusMeters(e.target.value)}
+                disabled={isSubmitting}
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-slate-100 focus:border-emerald-400 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {errorMessage && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-lg border border-red-500/40 bg-red-950/50 px-4 py-3 text-sm text-red-200"
             >
-              {saving ? (
-                <>
-                  <Loader2 className="onboarding-btn-icon--spin" /> Provisioning...
-                </>
-              ) : (
-                'Complete Setup'
-              )}
-            </button>
+              <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
+              <span>{errorMessage}</span>
+            </div>
           )}
-        </footer>
+
+          {completed && !errorMessage && (
+            <div
+              role="status"
+              className="flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-950/40 px-4 py-3 text-sm text-emerald-200"
+            >
+              <CheckCircle className="h-4 w-4 shrink-0" />
+              <span>Workspace provisioned. Redirecting…</span>
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+            {isSubmitting ? 'Provisioning Workspace…' : 'Complete Onboarding'}
+          </button>
+        </form>
       </div>
-    </div>
+    </main>
   )
 }
+
+export default OnboardingPage

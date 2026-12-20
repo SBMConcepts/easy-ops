@@ -4,6 +4,12 @@ export interface OrgApiOptions {
   orgId?: string | null
 }
 
+export interface SupabaseTokenResponse {
+  access_token?: string
+  token?: string
+  expires_at?: number
+}
+
 export interface UseOrgApiResult {
   apiFetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
   fetchJson: <T>(input: RequestInfo | URL, init?: RequestInit) => Promise<T>

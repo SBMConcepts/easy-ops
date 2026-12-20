@@ -1,131 +1,182 @@
 import React from 'react'
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/card'
-import { Badge } from '../components/ui/badge'
-import { useComplianceCheck } from '../hooks/useOrgData'
-import { Shield, FileCheck, AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react'
-import { ComplianceSettings } from '../components/ComplianceSettings'
+import { useQuery } from '@tanstack/react-query'
+import { ShieldCheck, AlertTriangle, FileText, Scale, Loader2 } from 'lucide-react'
+import { useOrgApi } from '../hooks/useOrgApi'
+import { useAuth } from '../contexts/AuthContext'
 
-const Compliance: React.FC = () => {
-  const { data, isLoading } = useComplianceCheck()
+export interface ComplianceRule {
+  id: string
+  rule_name: string
+  statute: string
+  threshold: string
+  status: 'compliant' | 'warning' | 'violation'
+  affected_workers_count: number
+}
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center py-24">
-        <Loader2 className="animate-spin h-8 w-8 text-primary" />
-      </div>
-    )
+function statusBadge(status: ComplianceRule['status']) {
+  switch (status) {
+    case 'compliant':
+      return {
+        label: 'Compliant',
+        classes: 'border-emerald-500/40 bg-emerald-950/50 text-emerald-300',
+        Icon: ShieldCheck,
+      }
+    case 'warning':
+      return {
+        label: 'Warning',
+        classes: 'border-amber-500/40 bg-amber-950/50 text-amber-300',
+        Icon: AlertTriangle,
+      }
+    case 'violation':
+      return {
+        label: 'Violation',
+        classes: 'border-red-500/40 bg-red-950/50 text-red-300',
+        Icon: Scale,
+      }
   }
+}
+
+export const CompliancePage: React.FC = () => {
+  const { organization, isAuthenticated } = useAuth()
+  const orgId = organization?.auth0_org_id ?? null
+  const { apiFetch } = useOrgApi({ orgId })
 
   const {
-    compliance_score: complianceScore = 100,
-    pass_count: passCount = 0,
-    total_checks: totalChecks = 0,
-    violations = [],
-  } = data ?? {}
+    data: rules = [],
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useQuery<ComplianceRule[]>({
+    queryKey: ['compliance-rules', orgId],
+    enabled: isAuthenticated && Boolean(orgId),
+    queryFn: async () => {
+      const response = await apiFetch('/api/compliance', {
+        method: 'GET',
+        cache: 'no-store',
+      })
+
+      if (!response.ok) {
+        let message = `Failed to load compliance rules (${response.status}).`
+        try {
+          const payload = (await response.json()) as { error?: string; message?: string }
+          message = payload.error || payload.message || message
+        } catch {
+          // Non-JSON error response
+        }
+        const err = new Error(message) as Error & { status?: number }
+        err.status = response.status
+        throw err
+      }
+
+      const payload = (await response.json()) as ComplianceRule[] | { rules?: ComplianceRule[] }
+      return Array.isArray(payload) ? payload : (payload.rules ?? [])
+    },
+  })
+
+  const violationCount = rules.filter((r) => r.status === 'violation').length
+  const warningCount = rules.filter((r) => r.status === 'warning').length
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground font-display">
-          Workspace Compliance Overview
-        </h1>
-        <p className="text-muted-foreground text-sm mt-1">
-          Configure organization-wide legal thresholds and working hours parameters.
-        </p>
+    <section className="space-y-6 text-slate-100">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-widest text-emerald-400">
+            Statutory Monitoring
+          </p>
+          <h1 className="text-2xl font-semibold tracking-tight">Compliance &amp; BCEA Checks</h1>
+          <p className="text-sm text-slate-400">
+            Live threshold evaluation for {organization?.name ?? 'your organization'}.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void refetch()}
+          disabled={isLoading}
+          className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2 text-sm font-medium text-slate-200 transition hover:border-slate-600 disabled:opacity-60"
+        >
+          <FileText className="h-4 w-4" />
+          Refresh Rules
+        </button>
+      </header>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+          <p className="text-xs text-slate-400">Active Rules</p>
+          <p className="mt-1 text-2xl font-semibold">{rules.length}</p>
+        </div>
+        <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+          <p className="text-xs text-slate-400">Warnings</p>
+          <p className="mt-1 text-2xl font-semibold text-amber-300">{warningCount}</p>
+        </div>
+        <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+          <p className="text-xs text-slate-400">Violations</p>
+          <p className="mt-1 text-2xl font-semibold text-red-300">{violationCount}</p>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card className="border-secondary/30 border shadow-sm">
-          <CardContent className="p-6 text-center space-y-2">
-            <Shield className="h-8 w-8 text-secondary mx-auto" />
-            <p className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
-              Health Rating Score
-            </p>
-            <div className="text-4xl font-extrabold tracking-tight text-foreground font-mono">
-              {complianceScore}%
-            </div>
-          </CardContent>
-        </Card>
+      {isLoading && (
+        <div className="flex items-center gap-2.5 rounded-xl border border-slate-800 bg-slate-900/60 p-6 text-sm text-slate-300">
+          <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
+          Loading compliance rules…
+        </div>
+      )}
 
-        <Card className="border-border shadow-sm">
-          <CardContent className="p-6 text-center space-y-2">
-            <FileCheck className="h-8 w-8 text-primary mx-auto" />
-            <p className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
-              Passed Audits Checks
-            </p>
-            <div className="text-4xl font-extrabold tracking-tight text-foreground font-mono">
-              {passCount}{' '}
-              <span className="text-sm font-normal text-muted-foreground">/ {totalChecks}</span>
-            </div>
-          </CardContent>
-        </Card>
+      {isError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-500/40 bg-red-950/50 p-4 text-sm text-red-200"
+        >
+          {error instanceof Error ? error.message : 'Unable to load compliance rules.'}
+        </div>
+      )}
 
-        <Card className="border-border shadow-sm">
-          <CardContent className="p-6 text-center space-y-2">
-            <AlertTriangle
-              className={`h-8 w-8 mx-auto ${violations.length > 0 ? 'text-destructive' : 'text-muted-foreground/40'}`}
-            />
-            <p className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
-              Open Breaches Flags
-            </p>
-            <div className="text-4xl font-extrabold tracking-tight text-foreground font-mono">
-              {violations.length}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      {!isLoading && !isError && rules.length === 0 && (
+        <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-6 text-sm text-slate-400">
+          No compliance rules are configured for this organization yet.
+        </div>
+      )}
 
-      <Card className="border-border shadow-sm bg-card">
-        <CardHeader className="border-b border-border bg-muted/10">
-          <CardTitle className="text-base font-semibold">
-            Active BCEA Operational Violations Logs
-          </CardTitle>
-          <CardDescription>
-            Real-time checks generated across systemic transaction audits
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="p-4">
-          {violations.length === 0 ? (
-            <div className="flex items-center gap-3 py-6 justify-center text-muted-foreground">
-              <CheckCircle2 className="h-5 w-5 text-secondary" />
-              <p className="text-sm font-medium">
-                All workspace records confirm with compliance targets perfectly.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-1 divide-y divide-border">
-              {violations.map((v, i) => (
-                <div
-                  key={i}
-                  className="flex items-start justify-between py-4 first:pt-0 last:pb-0 gap-4"
-                >
-                  <div className="flex gap-3 items-start">
-                    <AlertTriangle className="h-5 w-5 text-destructive shrink-0 mt-0.5" />
-                    <div>
-                      <p className="text-sm font-semibold text-foreground tracking-tight">
-                        {v.reasons.join(' · ')}
-                      </p>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        <span className="font-medium text-foreground/80">Employee Reference:</span>{' '}
-                        {v.employee_id?.slice(0, 8)} · Week of {v.week_start}
-                      </p>
-                    </div>
-                  </div>
-                  <Badge
-                    variant="outline"
-                    className="bg-destructive/10 text-destructive border-destructive/20 text-xs font-semibold shrink-0 uppercase tracking-wider"
-                  >
-                    Violation Action Required
-                  </Badge>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-      <ComplianceSettings />
-    </div>
+      {!isLoading && !isError && rules.length > 0 && (
+        <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-900">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-800 text-xs uppercase text-slate-400">
+              <tr>
+                <th className="px-4 py-3">Rule</th>
+                <th className="px-4 py-3">Statute</th>
+                <th className="px-4 py-3">Threshold</th>
+                <th className="px-4 py-3">Affected Workers</th>
+                <th className="px-4 py-3">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800">
+              {rules.map((rule) => {
+                const badge = statusBadge(rule.status)
+                const Icon = badge.Icon
+                return (
+                  <tr key={rule.id} className="hover:bg-slate-800/40">
+                    <td className="px-4 py-3 font-medium text-slate-100">{rule.rule_name}</td>
+                    <td className="px-4 py-3 text-slate-300">{rule.statute}</td>
+                    <td className="px-4 py-3 text-slate-300">{rule.threshold}</td>
+                    <td className="px-4 py-3 text-slate-300">{rule.affected_workers_count}</td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${badge.classes}`}
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                        {badge.label}
+                      </span>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   )
 }
 
-export default Compliance
+export default CompliancePage

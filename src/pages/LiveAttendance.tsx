@@ -1,95 +1,148 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import { useState } from 'react'
-import { useAttendanceRecords } from '../hooks/useOrgData'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '../components/ui/select'
-import { MapPin, Loader2, Activity } from 'lucide-react'
-import '../styles/liveattendance.css'
+import React from 'react'
+import { Users, Clock, AlertCircle, RefreshCw } from 'lucide-react'
+import { useOrgData } from '../hooks/useOrgData'
+import { useAuth } from '../contexts/AuthContext'
 
-/** Real-time view of the org's daily attendance records, filterable by check-in method. */
-export default function LiveAttendance() {
-  const [methodFilter, setMethodFilter] = useState('all')
-  const { data: records = [], isLoading } = useAttendanceRecords()
-  const employeeName = (rec: (typeof records)[number]) =>
-    [rec.first_name, rec.last_name].filter(Boolean).join(' ') || rec.full_name || 'Unknown employee'
+export interface AttendanceRecord {
+  id: string
+  user_id?: string
+  user_name?: string | null
+  site_id?: string
+  site_name?: string | null
+  clock_in: string
+  clock_out?: string | null
+  status?: 'on_site' | 'break' | 'completed' | string
+}
 
-  const methods = Array.from(new Set(records.map((r) => r.method)))
-  const filteredRecords =
-    methodFilter === 'all' ? records : records.filter((r) => r.method === methodFilter)
+function formatTimeZA(isoString: string): string {
+  const parsed = new Date(isoString)
+  if (Number.isNaN(parsed.getTime())) {
+    return '—'
+  }
+  return parsed.toLocaleTimeString('en-ZA', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  })
+}
+
+export const LiveAttendancePage: React.FC = () => {
+  const { attendance, isLoadingAttendance, isAttendanceError, refetchAttendance } =
+    useOrgData() as unknown as {
+      attendance: AttendanceRecord[]
+      isLoadingAttendance: boolean
+      isAttendanceError: boolean
+      refetchAttendance?: () => Promise<unknown> | void
+    }
+  const { organization } = useAuth()
+
+  const records = Array.isArray(attendance) ? attendance : []
+  const activeCount = records.filter((rec) => !rec.clock_out).length
 
   return (
-    <div className="live-page">
-      <div className="live-header">
-        <div className="live-header__title-container">
-          <h1 className="live-header__title">
-            <Activity className="h-6 w-6" /> Live Attendance
-          </h1>
-          <p className="live-header__subtitle">Real-time tracking and monitoring.</p>
+    <section className="space-y-6 text-slate-100">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-widest text-emerald-400">
+            Field Operations
+          </p>
+          <h1 className="text-2xl font-semibold tracking-tight">Live Shift Register</h1>
+          <p className="text-sm text-slate-400">
+            Real-time tracking of active workers across operational sites for{' '}
+            <span className="text-slate-200">{organization?.name ?? 'your organization'}</span>.
+          </p>
         </div>
-        <div className="w-45">
-          <Select value={methodFilter} onValueChange={setMethodFilter as any}>
-            <SelectTrigger className="live-header__select-trigger">
-              <SelectValue className="live-header__select-value" placeholder="Filter by method" />
-            </SelectTrigger>
-            <SelectContent className="live-header__select-content">
-              <SelectItem className="live-header__select-item" value="all">
-                All Methods
-              </SelectItem>
-              {methods.map((m) => (
-                <SelectItem className="live-header__select-item" key={m} value={m}>
-                  {m.toUpperCase()}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
 
-      <div className="live-card">
-        <div className="live-card__header">
-          <h2 className="live-card__title">Today's Record Logs</h2>
-          <span className="live-card__count">Count: {filteredRecords.length}</span>
-        </div>
-        <div className="live-card__content">
-          {isLoading ? (
-            <div className="live-card__loading">
-              <Loader2 className="live-card__loader" />
-            </div>
-          ) : filteredRecords.length > 0 ? (
-            filteredRecords.map((rec) => (
-              <div key={rec.id} className="live-row">
-                <div className="live-row__details">
-                  <p className="live-row__details-name">{employeeName(rec)}</p>
-                  <p className="live-row__details-meta">
-                    <MapPin className="h-3 w-3 text-dashboard-primary" /> {rec.method.toUpperCase()}{' '}
-                    · {rec.date}
-                    {rec.site_name && ` · ${rec.site_name}`}
-                    {rec.department_name && ` · ${rec.department_name}`}
-                  </p>
-                </div>
-                <span className="live-row__hours">
-                  {rec.hours_worked}h{rec.overtime ? ` +${rec.overtime}h OT` : ''}
-                </span>
-              </div>
-            ))
-          ) : (
-            <div className="live-row__no-records">
-              <div className="live-row__no-records-icon">
-                <MapPin className="h-6 w-6 text-dashboard-text-muted/50" />
-              </div>
-              <p className="live-row__no-records-title">No records found</p>
-              <p className="live-row__no-records-subtitle">
-                No operational entries recorded today matching your filters.
-              </p>
-            </div>
+        <div className="flex items-center gap-3">
+          <div className="inline-flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900 px-3.5 py-2 text-sm">
+            <Users className="h-4 w-4 text-emerald-400" />
+            <span className="font-semibold">{activeCount}</span>
+            <span className="text-slate-400">On Site</span>
+          </div>
+
+          {refetchAttendance && (
+            <button
+              type="button"
+              onClick={() => void refetchAttendance()}
+              disabled={isLoadingAttendance}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm font-medium text-slate-200 transition hover:border-slate-600 disabled:opacity-60"
+            >
+              <RefreshCw className={`h-4 w-4 ${isLoadingAttendance ? 'animate-spin' : ''}`} />
+              Refresh
+            </button>
           )}
         </div>
+      </header>
+
+      <div className="rounded-2xl border border-slate-800 bg-slate-900 overflow-hidden">
+        {isLoadingAttendance ? (
+          <div className="flex items-center gap-2.5 p-6 text-sm text-slate-300">
+            <Clock className="h-4 w-4 animate-spin text-emerald-400" />
+            Syncing live shift records…
+          </div>
+        ) : isAttendanceError ? (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 p-6 text-sm text-red-200 bg-red-950/30"
+          >
+            <AlertCircle className="h-4 w-4 mt-0.5 shrink-0 text-red-400" />
+            <div>
+              <p className="font-medium">Unable to load live shift records</p>
+              <p className="text-xs text-red-300/80 mt-0.5">
+                Verify your organization session or subscription status and try again.
+              </p>
+            </div>
+          </div>
+        ) : records.length === 0 ? (
+          <div className="p-8 text-center text-sm text-slate-400">
+            No active clock-ins recorded for this organization right now.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-slate-800 bg-slate-950/50 text-xs uppercase text-slate-400">
+                <tr>
+                  <th className="px-4 py-3">Employee</th>
+                  <th className="px-4 py-3">Site</th>
+                  <th className="px-4 py-3">Clock In</th>
+                  <th className="px-4 py-3">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800">
+                {records.map((rec) => {
+                  const isOnSite = !rec.clock_out && rec.status !== 'completed'
+                  return (
+                    <tr key={rec.id} className="hover:bg-slate-800/40">
+                      <td className="px-4 py-3 font-medium text-slate-100">
+                        {rec.user_name || rec.user_id || 'Unknown Worker'}
+                      </td>
+                      <td className="px-4 py-3 text-slate-300">
+                        {rec.site_name || rec.site_id || 'Unassigned Site'}
+                      </td>
+                      <td className="px-4 py-3 text-slate-300 tabular-nums">
+                        {formatTimeZA(rec.clock_in)}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${
+                            isOnSite
+                              ? 'border-emerald-500/40 bg-emerald-950/50 text-emerald-300'
+                              : 'border-slate-700 bg-slate-800 text-slate-300'
+                          }`}
+                        >
+                          {isOnSite ? 'On Site' : 'Completed'}
+                        </span>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
-    </div>
+    </section>
   )
 }
+
+export default LiveAttendancePage
