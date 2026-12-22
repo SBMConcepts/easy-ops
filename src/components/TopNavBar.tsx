@@ -10,7 +10,7 @@ const NAV_ITEMS = [
   { label: 'Benefits', id: 'benefits' },
   { label: 'Pricing', id: 'pricing' },
   { label: 'Contact', id: 'cta' },
-  { label: 'Sign Up', id: 'register' },
+  { label: 'Register', id: 'register' },
 ] as const
 
 type NavId = 'home' | 'features' | 'how-it-works' | 'benefits' | 'pricing' | 'cta' | 'register'

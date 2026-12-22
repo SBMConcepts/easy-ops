@@ -1,4 +1,4 @@
-﻿import React, { useEffect } from 'react'
+import React, { useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { AuthProvider } from './contexts/AuthContext'
 import { DatabaseProvider } from './contexts/DatabaseContext'
@@ -9,13 +9,15 @@ import IndexPage from './pages/Index'
 import SchoolsPage from './pages/Schools'
 import SchoolFleetPage from './pages/SchoolFleet'
 import EducationConnectPage from './pages/EducationConnect'
+import ContactUsPage from './pages/ContactUs'
+import CareersPage from './pages/Careers'
+import SupportPage from './pages/Support'
 
 // Public Auth & Onboarding Pages
 import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/Register'
 import OnboardingPage from './pages/Onboarding'
 import InviteAcceptPage from './pages/InviteAccept'
-import CheckInPage from './pages/CheckIn'
 
 // Authenticated Dashboard Router
 import DashboardRouter from './pages/dashboard/DashboardRouter'
@@ -95,13 +97,15 @@ export default function App() {
               <Route path="/schools" element={<SchoolsPage />} />
               <Route path="/school-fleet" element={<SchoolFleetPage />} />
               <Route path="/education-connect" element={<EducationConnectPage />} />
+              <Route path="/contactus" element={<ContactUsPage />} />
+              <Route path="/careers" element={<CareersPage />} />
+              <Route path="/support" element={<SupportPage />} />
 
               {/* Public Auth & Onboarding */}
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
               <Route path="/onboarding" element={<OnboardingPage />} />
               <Route path="/accept-invite" element={<InviteAcceptPage />} />
-              <Route path="/check-in" element={<CheckInPage />} />
 
               {/* Protected Workspace & Dashboard */}
               <Route

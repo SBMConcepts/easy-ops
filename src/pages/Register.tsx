@@ -102,7 +102,8 @@ export const RegisterPage: React.FC = () => {
                 <h2 className="register-flow-title">Check your email</h2>
                 <p className="register-flow-desc">
                   We sent the workspace administrator invitation to {invitationSentTo}. Open that
-                  email to create your password and continue with workspace setup.
+                  email to create your password and continue with your organizations workspace
+                  setup.
                 </p>
               </div>
               <button
@@ -129,7 +130,7 @@ export const RegisterPage: React.FC = () => {
                 <h2 className="register-flow-title">Create your workspace</h2>
                 <p className="register-flow-desc">
                   You will receive an email invitation to set up your workspace and credentials.
-                  Paid plans start their 7-day trial after setup and secure payment authorization.
+                  Paid plans start their 14-day trial after setup and secure payment authorization.
                 </p>
               </div>
 

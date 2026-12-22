@@ -39,6 +39,11 @@ export const ACTIVE_ROUTES: RouteMeta[] = [
     title: 'Plans & Pricing | EasyOps',
     description: 'Transparent workforce management plans for growing businesses across Africa.',
   },
+  {
+    path: '/contact',
+    title: 'Contact Us | EasyOps',
+    description: 'We&apos;d love to hear from you',
+  },
 ]
 
 export const NOINDEX_PREFIXES: string[] = [
@@ -56,7 +61,7 @@ export const NOINDEX_PREFIXES: string[] = [
 
 export const AUTH_SEO: RouteMeta = {
   path: '/login',
-  title: 'Sign In | EasyOps Portal',
+  title: 'Login | EasyOps Portal',
   description: 'Access your EasyOps workforce management workspace.',
   noindex: true,
 }
