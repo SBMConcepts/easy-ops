@@ -12,6 +12,8 @@ import {
   TRIPS_PER_VEHICLE_PER_DAY,
   estimateSchoolRoi,
   formatRand,
+  SchoolRoiInput,
+  SchoolRoiEstimate,
 } from '@/lib/schoolsRoi'
 
 const SchoolsRoiCalculator = () => {
@@ -19,7 +21,11 @@ const SchoolsRoiCalculator = () => {
   const [vehicles, setVehicles] = useState(3)
   const [wage, setWage] = useState(10000)
 
-  const roi = estimateSchoolRoi({ staff, avgMonthlyWage: wage, vehicles })
+  const roi = estimateSchoolRoi({
+    staffCount: staff,
+    averageMonthlySalary: wage,
+    vehicleCount: vehicles,
+  })
 
   return (
     <Card className="schools-roi">
@@ -94,26 +100,25 @@ const SchoolsRoiCalculator = () => {
           <dl className="schools-roi__metrics">
             <div className="schools-roi__metric">
               <dt className="schools-roi__metric-label">
-                Admin time saved ({roi.adminHoursSaved} hrs)
+                Admin time saved ({roi.adminHoursSavedMonthly} hrs)
               </dt>
               <dd className="schools-roi__metric-value" data-testid="roi-admin-saving">
-                {formatRand(roi.adminSaving)}
+                {formatRand(roi.adminSavingsMonthly)}
               </dd>
             </div>
             <div className="schools-roi__metric">
               <dt className="schools-roi__metric-label">Unverified hours no longer paid</dt>
               <dd className="schools-roi__metric-value" data-testid="roi-leakage">
-                {formatRand(roi.leakageRecovered)}
+                {formatRand(roi.payrollLeakageSavingsMonthly)}
               </dd>
             </div>
             <div className="schools-roi__metric">
               <dt className="schools-roi__metric-label">Paper trip checks replaced</dt>
-              <dd className="schools-roi__metric-value">{roi.tripChecksPerMonth}</dd>
+              <dd className="schools-roi__metric-value">{roi.fleetSavingsMonthly}</dd>
             </div>
             <div className="schools-roi__metric">
-              <dt className="schools-roi__metric-label">EazyOps {roi.plan.name} plan</dt>
               <dd className="schools-roi__metric-value" data-testid="roi-plan-cost">
-                {roi.plan.monthlyCost === null ? 'Quoted' : `− ${formatRand(roi.plan.monthlyCost)}`}
+                {roi.paybackMonths === null ? 'Quoted' : `− ${formatRand(roi.netMonthlyBenefit)}`}
               </dd>
             </div>
           </dl>
@@ -123,7 +128,10 @@ const SchoolsRoiCalculator = () => {
               {roi.netMonthlyBenefit === null ? 'Savings before plan cost' : 'Net monthly benefit'}
             </p>
             <p className="schools-roi__net-value" data-testid="roi-net">
-              {formatRand(roi.netMonthlyBenefit ?? roi.adminSaving + roi.leakageRecovered)}
+              {formatRand(
+                roi.netMonthlyBenefit ??
+                  roi.adminHoursSavedMonthly + roi.payrollLeakageSavingsMonthly
+              )}
             </p>
           </div>
 

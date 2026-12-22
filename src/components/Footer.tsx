@@ -5,7 +5,7 @@ import BrandLogo from '../assets/EasyOps Logo.png'
 import BrandName from '../assets/EasyOps Name.png'
 
 const COMPANY_LINKS = [
-  { label: 'Contact Us', to: '/contact' },
+  { label: 'Contact Us', to: '/contactus' },
   { label: 'Careers', to: '/careers' },
   { label: 'Support', to: '/support' },
   { label: 'For Schools', to: '/schools' },
