@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
+import '../styles/loginpage.css'
 
 const MARKETING_URL = (import.meta.env.VITE_MARKETING_URL || 'https://easyops.co.za')
   .trim()
@@ -95,41 +96,40 @@ export const LoginPage: React.FC = () => {
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-slate-950 text-slate-100 px-4">
-      <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-8 shadow-xl space-y-6">
-        <div className="space-y-2 text-center">
-          <p className="text-xs font-semibold uppercase tracking-widest text-emerald-400">
-            EasyOps Workspace
-          </p>
-          <h1 className="text-2xl font-semibold tracking-tight">Sign in to continue</h1>
-          <p className="text-sm text-slate-400">
-            Use your Auth0 workspace account to manage sites, shifts, and attendance.
-          </p>
-        </div>
+    <main className="login-page">
+      <div className="login-content-column">
+        <div className="login-card">
+          <div className="login-card-content">
+            <div className="login-card-header">
+              <p className="login-selected-plan-name">EasyOps Workspace</p>
+              <h1 className="login-flow-title">Sign in to continue</h1>
+              <p className="login-card-description">
+                Use your Auth0 workspace account to manage sites, shifts, and attendance.
+              </p>
+            </div>
 
-        {errorMessage && (
-          <div
-            role="alert"
-            className="rounded-lg border border-red-500/40 bg-red-950/50 px-4 py-3 text-sm text-red-200"
-          >
-            {errorMessage}
+            {errorMessage && (
+              <div role="alert" className="login-error">
+                {errorMessage}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={handleLogin}
+              disabled={isLoading || isSubmitting}
+              className="login-button"
+            >
+              {isLoading || isSubmitting ? 'Redirecting to Auth0…' : 'Continue with Auth0'}
+            </button>
+
+            <div className="login-hint">
+              <a href={MARKETING_URL} className="login-link">
+                Back to EasyOps home
+              </a>
+              <p className="login-footer-text">Destination: {returnTo}</p>
+            </div>
           </div>
-        )}
-
-        <button
-          type="button"
-          onClick={handleLogin}
-          disabled={isLoading || isSubmitting}
-          className="w-full rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-medium text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          {isLoading || isSubmitting ? 'Redirecting to Auth0…' : 'Continue with Auth0'}
-        </button>
-
-        <div className="flex items-center justify-between text-xs text-slate-400 pt-2 border-t border-slate-800">
-          <a href={MARKETING_URL} className="hover:text-slate-200 transition">
-            Back to EasyOps home
-          </a>
-          <span>Destination: {returnTo}</span>
         </div>
       </div>
     </main>
