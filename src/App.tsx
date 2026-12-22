@@ -21,6 +21,12 @@ import InviteAcceptPage from './pages/InviteAccept'
 
 // Authenticated Dashboard Router
 import DashboardRouter from './pages/dashboard/DashboardRouter'
+import PrivacyPolicy from './pages/PrivacyPolicy'
+import TermsAndConditions from './pages/TermsAndConditions'
+import TermsOfService from './pages/TermsOfService'
+import TermsOfUse from './pages/TermsOfUse'
+import Disclaimer from './pages/Disclaimer'
+import BecomePartner from './pages/BecomePartner'
 
 const APP_HOST = 'app.easyops.co.za'
 const RAW_APP_URL = (import.meta.env.VITE_APP_URL || `https://${APP_HOST}`)
@@ -100,6 +106,12 @@ export default function App() {
               <Route path="/contactus" element={<ContactUsPage />} />
               <Route path="/careers" element={<CareersPage />} />
               <Route path="/support" element={<SupportPage />} />
+              <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+              <Route path="/terms-and-conditions" element={<TermsAndConditions />} />
+              <Route path="/terms-of-services" element={<TermsOfService />} />
+              <Route path="/terms-of-use" element={<TermsOfUse />} />
+              <Route path="/disclaimer" element={<Disclaimer />} />
+              <Route path="/become-a-partner" element={<BecomePartner />} />
 
               {/* Public Auth & Onboarding */}
               <Route path="/login" element={<LoginPage />} />

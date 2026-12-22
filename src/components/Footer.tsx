@@ -12,9 +12,9 @@ const COMPANY_LINKS = [
 ] as const
 
 const LEGAL_LINKS = [
-  { label: 'Privacy Policy', to: '/privacy' },
+  { label: 'Privacy Policy', to: '/privacy-policy' },
   { label: 'Terms & Conditions', to: '/terms-and-conditions' },
-  { label: 'Terms of Service', to: '/terms' },
+  { label: 'Terms of Service', to: '/terms-of-services' },
   { label: 'Terms of Use', to: '/terms-of-use' },
   { label: 'Disclaimer', to: '/disclaimer' },
 ] as const
@@ -88,7 +88,7 @@ export default function Footer() {
                 </a>
               </li>
               <li>
-                <Link to="/partner" className="footer__nav-link">
+                <Link to="/become-a-partner" className="footer__nav-link">
                   Become a Partner
                 </Link>
               </li>
