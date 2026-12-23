@@ -15,6 +15,9 @@ export type CorePermission =
   | 'manage:sites'
 
 export type ExtendedPermission =
+  | 'read:org_departments'
+  | 'write:org_departments'
+  | 'delete:org_departments'
   | 'read:org_leave'
   | 'write:org_leave'
   | 'read:org_attendance'
@@ -68,6 +71,9 @@ export const ROLE_PERMISSIONS: Record<OrgRole, readonly Permission[]> = {
     'manage:billing',
     'manage:organization',
     'manage:sites',
+    'read:org_departments',
+    'write:org_departments',
+    'delete:org_departments',
     'read:org_leave',
     'write:org_leave',
     'read:org_attendance',
@@ -109,6 +115,8 @@ export const ROLE_PERMISSIONS: Record<OrgRole, readonly Permission[]> = {
     'read:compliance',
     'write:invitations',
     'manage:sites',
+    'read:org_departments',
+    'write:org_departments',
     'read:org_leave',
     'write:org_leave',
     'read:org_attendance',
@@ -145,6 +153,7 @@ export const ROLE_PERMISSIONS: Record<OrgRole, readonly Permission[]> = {
     'read:leave',
     'write:leave',
     'read:compliance',
+    'read:org_departments',
     'read:org_leave',
     'read:org_attendance',
     'read:org_roles',

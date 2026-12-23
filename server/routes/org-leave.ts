@@ -50,7 +50,7 @@ router.get(
   requirePermission('read:org_leave'),
   async (req: AuthedRequest, res: Response) => {
     const orgId = req.orgId!
-    const callerSub = req.auth!.sub
+    const callerSub = req.auth!.sub!
     const requestedUserId =
       typeof req.query.user_id === 'string' && req.query.user_id ? req.query.user_id : null
 
