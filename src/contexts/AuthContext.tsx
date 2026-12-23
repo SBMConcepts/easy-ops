@@ -194,7 +194,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       params.set('connection', options.connection.trim())
     }
 
-    window.location.assign(`/'https://app.easyops.co.za/login?${params.toString()}`)
+    window.location.assign(`'https://app.easyops.co.za/login}`)
   }, [])
 
   const logout = useCallback(async (options?: { returnTo?: string }) => {
