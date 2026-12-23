@@ -1,26 +1,71 @@
-import { Navigate, Outlet } from 'react-router-dom'
-import { useAuth, useAuthRole } from '../../contexts/AuthContext'
+import React, { useEffect } from 'react'
+import { Outlet, useLocation } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
+import { useAuth, useAuthRole } from '../../contexts/AuthContext'
 
-/** Route guard: redirects unauthenticated users to /login, otherwise renders the nested route. */
-export function AdminRoute() {
-  const { user, isLoading } = useAuth()
+const APP_URL = (import.meta.env.VITE_APP_URL || 'https://app.easyops.co.za')
+  .trim()
+  .replace(/\/+$/, '')
+const LOGIN_PATH = `${APP_URL}/login`
+const PROFILE_PATH = '/settings/profile'
 
-  if (isLoading) {
-    return <Loader2 className="animate-spin h-8 w-8 mx-auto mt-10" />
+function resolveRedirectUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) {
+    return path
+  }
+  const normalized = path.startsWith('/') ? path : `/${path}`
+  return `${APP_URL}${normalized}`
+}
+
+/**
+ * Route guard for nested admin/owner routes: redirects unauthenticated users
+ * to /login with returnTo, sends non-admin roles to /settings/profile,
+ * and renders <Outlet /> when authorized.
+ */
+export function AdminRoute(): React.ReactElement {
+  const location = useLocation()
+  const { user, isAuthenticated, isLoading } = useAuth()
+  const { isAdmin } = useAuthRole()
+
+  const isUnauthenticated = !isAuthenticated || !user
+  const isUnauthorizedRole = Boolean(user && !isAdmin)
+
+  useEffect(() => {
+    if (isLoading) return
+
+    if (isUnauthenticated) {
+      const returnTo = `${location.pathname}${location.search}${location.hash}` || '/app'
+      const targetUrl = `${LOGIN_PATH}?returnTo=${encodeURIComponent(returnTo)}`
+      if (window.location.href !== targetUrl) {
+        window.location.replace(targetUrl)
+      }
+      return
+    }
+
+    if (isUnauthorizedRole) {
+      const targetUrl = resolveRedirectUrl(PROFILE_PATH)
+      if (window.location.href !== targetUrl) {
+        window.location.replace(targetUrl)
+      }
+    }
+  }, [
+    isLoading,
+    isUnauthenticated,
+    isUnauthorizedRole,
+    location.pathname,
+    location.search,
+    location.hash,
+  ])
+
+  if (isLoading || isUnauthenticated || isUnauthorizedRole) {
+    return (
+      <div className="flex items-center justify-center min-h-[50vh]">
+        <Loader2 className="animate-spin h-8 w-8 text-blue-500" />
+      </div>
+    )
   }
 
-  // If not logged in, send to login
-  if (!user) {
-    return <Navigate to="/login" replace />
-  }
-
-  // If logged in but NOT an admin, redirect them back to their personal profile
-  // Alternatively, you could redirect them to a dedicated "403 Forbidden" page
-  if (!['owner', 'admin'].includes(user.role)) {
-    return <Navigate to="/settings/profile" replace />
-  }
-
-  // If they are an admin, render the child routes
   return <Outlet />
 }
+
+export default AdminRoute

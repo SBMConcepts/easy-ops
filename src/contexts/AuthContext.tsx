@@ -291,7 +291,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       params.set('returnTo', safeReturnTo)
       const qs = params.toString()
-      window.location.assign(`${APP_URL}/api/login${qs ? `?${qs}` : ''}`)
+      window.location.assign(`${APP_URL}/login${qs ? `?${qs}` : ''}`)
     },
     []
   )

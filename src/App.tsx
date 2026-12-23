@@ -166,7 +166,7 @@ export default function App() {
                   </ProtectedRoute>
                 }
               />
-              <Route path="/workspace/*" element={<Navigate to="/app" replace />} />
+              <Route path="/app/*" element={<Navigate to="/app" replace />} />
               {/* Fallback */}
               <Route path="*" element={<NotFound />} />{' '}
             </Routes>

@@ -1,9 +1,12 @@
-import React from 'react'
-import { Navigate, useLocation } from 'react-router-dom'
+import React, { useEffect } from 'react'
+import { useLocation } from 'react-router-dom'
 import { useAuth, useAuthRole, type OrgRole } from '../contexts/AuthContext'
 import { DashboardLoader } from '../pages/dashboard/DashboardLoader'
 
-const LOGIN_PATH = '/login'
+const APP_URL = (import.meta.env.VITE_APP_URL || 'https://app.easyops.co.za')
+  .trim()
+  .replace(/\/+$/, '')
+const LOGIN_PATH = `${APP_URL}/login`
 const ONBOARDING_PATH = '/app/onboarding'
 const DEFAULT_APP_PATH = '/app'
 
@@ -13,6 +16,18 @@ interface ProtectedRouteProps {
   fallbackPath?: string
 }
 
+function resolveRedirectUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) {
+    return path
+  }
+  const normalized = path.startsWith('/') ? path : `/${path}`
+  return `${APP_URL}${normalized}`
+}
+
+/**
+ * Enforces authentication, onboarding status, and role hierarchy authorization.
+ * Uses window.location.replace to prevent React Router external navigation errors.
+ */
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   children,
   allowedRoles,
@@ -20,28 +35,63 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
 }) => {
   const location = useLocation()
   const { isAuthenticated, isLoading, organization, user } = useAuth()
-  const { isAdmin, role } = useAuthRole()
+  const { hasMinRole } = useAuthRole()
 
-  if (isLoading) {
+  const isUnauthenticated = !isAuthenticated || !user
+  const needsOnboarding =
+    Boolean(user) &&
+    (organization?.status === 'provisioning' ||
+      user?.status === 'pending_onboarding' ||
+      !organization?.auth0_org_id) &&
+    location.pathname !== ONBOARDING_PATH
+
+  const isUnauthorizedRole = Boolean(
+    user &&
+    allowedRoles &&
+    allowedRoles.length > 0 &&
+    !allowedRoles.some((requiredRole) => hasMinRole(requiredRole))
+  )
+
+  useEffect(() => {
+    if (isLoading) return
+
+    if (isUnauthenticated) {
+      const returnTo = `${location.pathname}${location.search}${location.hash}` || DEFAULT_APP_PATH
+      const targetUrl = `${LOGIN_PATH}?returnTo=${encodeURIComponent(returnTo)}`
+      if (window.location.href !== targetUrl) {
+        window.location.replace(targetUrl)
+      }
+      return
+    }
+
+    if (needsOnboarding) {
+      const targetUrl = resolveRedirectUrl(ONBOARDING_PATH)
+      if (window.location.href !== targetUrl) {
+        window.location.replace(targetUrl)
+      }
+      return
+    }
+
+    if (isUnauthorizedRole) {
+      const targetUrl = resolveRedirectUrl(fallbackPath)
+      if (window.location.href !== targetUrl) {
+        window.location.replace(targetUrl)
+      }
+    }
+  }, [
+    isLoading,
+    isUnauthenticated,
+    needsOnboarding,
+    isUnauthorizedRole,
+    location.pathname,
+    location.search,
+    location.hash,
+    fallbackPath,
+  ])
+
+  if (isLoading || isUnauthenticated || needsOnboarding || isUnauthorizedRole) {
     return <DashboardLoader />
   }
-
-  if (!isAuthenticated || !user || !organization?.auth0_org_id) {
-    const returnTo = `${location.pathname}${location.search}${location.hash}`
-    return (
-      <Navigate
-        to={`${LOGIN_PATH}?returnTo=${encodeURIComponent(returnTo)}`}
-        replace
-        state={{ from: location }}
-      />
-    )
-  }
-  if (organization?.status === 'provisioning' && location.pathname !== ONBOARDING_PATH) {
-    return <Navigate to={ONBOARDING_PATH} replace />
-  }
-
-  if (allowedRoles && allowedRoles.length > 0 && (!role || !allowedRoles.includes(role as OrgRole)))
-    return <Navigate to={fallbackPath} replace />
 
   return <>{children}</>
 }

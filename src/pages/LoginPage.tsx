@@ -23,10 +23,10 @@ function sanitizeReturnTo(urlParam: string | null): string {
     const baseOrigin =
       typeof window !== 'undefined' ? window.location.origin : 'https://app.easyops.co.za'
     const parsed = new URL(trimmed, baseOrigin)
-    if (parsed.origin !== baseOrigin) {
+    if (parsed.origin !== baseOrigin || parsed.pathname === '/login') {
       return DEFAULT_RETURN_TO
     }
-    return `${parsed.pathname}${parsed.search}${parsed.hash}` || DEFAULT_RETURN_TO
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`
   } catch {
     return DEFAULT_RETURN_TO
   }
@@ -70,7 +70,7 @@ export const LoginPage: React.FC = () => {
     if (errorMessage) return
 
     redirectedRef.current = true
-    void login({ returnTo, auth0OrgId, invitation, connection }).catch((err: unknown) => {
+    void login({ returnTo, auth0OrgId, invitation }).catch((err: unknown) => {
       redirectedRef.current = false
       if (!mountedRef.current) return
       console.error('[LoginPage] Auth0 sign-in redirect failed:', err)
@@ -95,7 +95,7 @@ export const LoginPage: React.FC = () => {
   const handleRetry = () => {
     redirectedRef.current = true
     setErrorMessage(null)
-    void login({ returnTo, auth0OrgId, invitation, connection }).catch((err: unknown) => {
+    void login({ returnTo, auth0OrgId, invitation }).catch((err: unknown) => {
       redirectedRef.current = false
       if (!mountedRef.current) return
       setErrorMessage(
