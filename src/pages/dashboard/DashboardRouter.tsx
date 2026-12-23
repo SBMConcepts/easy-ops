@@ -1,30 +1,27 @@
 import React from 'react'
-import { useAuth } from '../../contexts/AuthContext'
+import { useAuth, useAuthRole } from '../../contexts/AuthContext'
 import { DashboardLoader } from './DashboardLoader'
 import AdminDashboard from './AdminDashboard'
 import EmployeeDashboard from './EmployeeDashboard'
 import ManagerDashboard from './ManagerDashboard'
 
 export const DashboardRouter: React.FC = () => {
-  const { user, isLoading } = useAuth()
+  const { isLoading } = useAuth()
+  const { isOwner, isAdmin, isManager } = useAuthRole()
 
   if (isLoading) {
     return <DashboardLoader />
   }
 
-  const role = user?.role?.toLowerCase()
-
-  switch (role) {
-    case 'owner':
-      return <AdminDashboard />
-    case 'admin':
-      return <AdminDashboard />
-    case 'manager':
-      return <ManagerDashboard />
-    case 'member':
-    default:
-      return <EmployeeDashboard />
+  if (isOwner || isAdmin) {
+    return <AdminDashboard />
   }
+
+  if (isManager) {
+    return <ManagerDashboard />
+  }
+
+  return <EmployeeDashboard />
 }
 
 export default DashboardRouter

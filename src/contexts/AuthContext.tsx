@@ -18,6 +18,7 @@ export interface AuthRoleState {
   roles: string[]
   isOwner: boolean
   isAdmin: boolean
+  isManager: boolean
 }
 
 export function useAuthRole(): AuthRoleState {
@@ -40,6 +41,7 @@ export function useAuthRole(): AuthRoleState {
     roles,
     isOwner: role === 'owner' || roles.includes('owner'),
     isAdmin: role === 'admin' || roles.includes('admin'),
+    isManager: role === 'manager' || roles.includes('manager'),
   }
 }
 
