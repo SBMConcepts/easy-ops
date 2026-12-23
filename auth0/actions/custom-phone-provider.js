@@ -5,9 +5,9 @@ const { SNSClient, PublishCommand } = require('@aws-sdk/client-sns')
  * @param {Event} event - SMS message content and recipient phone number.
  */
 exports.onExecuteSendPhoneNotification = async (event) => {
-  const region = event.secrets.AWS_REGION || 'eu-west-1'
-  const accessKeyId = event.secrets.AWS_ACCESS_KEY_ID
-  const secretAccessKey = event.secrets.AWS_SECRET_ACCESS_KEY
+  const region = (event.secrets.AWS_REGION || 'eu-west-1').trim()
+  const accessKeyId = event.secrets.AWS_ACCESS_KEY_ID?.trim()
+  const secretAccessKey = event.secrets.AWS_SECRET_ACCESS_KEY?.trim()
 
   if (!accessKeyId || !secretAccessKey) {
     throw new Error('Missing AWS credentials in Action secrets.')
@@ -28,7 +28,7 @@ exports.onExecuteSendPhoneNotification = async (event) => {
     throw new Error('Missing SMS body or OTP code in Auth0 phone notification payload.')
   }
 
-  const senderId = (event.secrets.AWS_SNS_SENDER_ID || 'EasyOps').slice(0, 11)
+  const senderId = (event.secrets.AWS_SNS_SENDER_ID || 'EasyOps').trim().slice(0, 11)
   const controller = new AbortController()
   const timeoutId = setTimeout(() => controller.abort(), 5000)
 
@@ -47,7 +47,6 @@ exports.onExecuteSendPhoneNotification = async (event) => {
     },
   }
 
-  // Only attach SenderID for alphanumeric-capable destinations (skip for US/CA numeric-only routes)
   if (!phoneNumber.startsWith('+1') && senderId) {
     messageAttributes['AWS.SNS.SMS.SenderID'] = {
       DataType: 'String',

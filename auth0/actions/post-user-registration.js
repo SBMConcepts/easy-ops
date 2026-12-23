@@ -3,8 +3,12 @@
  * @param {Event} event - User registration details.
  */
 exports.onExecutePostUserRegistration = async (event) => {
-  const apiBaseUrl = (event.secrets.API_BASE_URL || 'https://app.easyops.co.za').replace(/\/+$/, '')
-  const syncSecret = event.secrets.AUTH0_SYNC_SECRET
+  const apiBaseUrl = (
+    event.secrets.API_BASE_URL ||
+    event.secrets.APP_BASE_URL ||
+    'https://app.easyops.co.za'
+  ).replace(/\/+$/, '')
+  const syncSecret = event.secrets.AUTH0_SYNC_SECRET?.trim()
   const syncEndpoint = `${apiBaseUrl}/api/auth/sync`
 
   if (!syncSecret) {

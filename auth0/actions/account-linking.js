@@ -2,8 +2,7 @@ const { ManagementClient } = require('auth0')
 
 /**
  * Auth0 Post-Login Action: Safe Automatic Account Linking for Google OAuth2
- * @param {Event} event - Authentication event data.
- * @param {PostLoginAPI} api - Interface to modify execution state.
+ * Place BEFORE post-login.js in the Login flow so sync & claims use the primary user.
  */
 exports.onExecutePostLogin = async (event, api) => {
   const email = event.user.email
@@ -13,11 +12,11 @@ exports.onExecutePostLogin = async (event, api) => {
     return
   }
 
-  // Confirm the google-oauth2 identity itself is marked email-verified
   const currentIdentity = event.user.identities?.find(
-    (id) => id.connection === 'google-oauth2' || event.user.user_id.startsWith(`${id.provider}|`)
+    (id) => `${id.provider}|${id.user_id}` === event.user.user_id
   )
-  if (!event.user.email_verified || currentIdentity?.isSocial === false) {
+
+  if (!event.user.email_verified || !currentIdentity || currentIdentity.isSocial === false) {
     return
   }
 
@@ -30,8 +29,8 @@ exports.onExecutePostLogin = async (event, api) => {
     return
   }
 
-  const [provider, ...rest] = event.user.user_id.split('|')
-  const secondaryUserId = rest.join('|')
+  const provider = currentIdentity.provider
+  const secondaryUserId = String(currentIdentity.user_id)
   if (!provider || !secondaryUserId || provider === 'auth0') {
     return
   }
@@ -43,7 +42,6 @@ exports.onExecutePostLogin = async (event, api) => {
   })
 
   try {
-    // Prefer usersByEmail / getUsersByEmail depending on SDK version; normalize response shape
     const rawResult =
       typeof management.usersByEmail?.getByEmail === 'function'
         ? await management.usersByEmail.getByEmail({ email })
@@ -67,7 +65,6 @@ exports.onExecutePostLogin = async (event, api) => {
       return
     }
 
-    // Refuse silent auto-linking if multiple primary DB accounts share the email
     if (primaryUsers.length > 1) {
       console.warn(`Multiple primary auth0 accounts found for ${email}; skipping auto-link.`)
       return
@@ -78,30 +75,25 @@ exports.onExecutePostLogin = async (event, api) => {
       (id) => id.provider === provider && String(id.user_id) === secondaryUserId
     )
 
-    if (alreadyLinked) {
-      return
+    if (!alreadyLinked) {
+      const linkPayload = {
+        provider,
+        user_id: secondaryUserId,
+      }
+
+      if (typeof management.users?.link === 'function') {
+        await management.users.link({ id: primaryUser.user_id }, linkPayload)
+      } else if (typeof management.userIdentities?.link === 'function') {
+        await management.userIdentities.link({ id: primaryUser.user_id }, linkPayload)
+      } else {
+        throw new Error('ManagementClient link method not available in runtime.')
+      }
     }
 
-    if (typeof management.users.link === 'function') {
-      await management.users.link(
-        { id: primaryUser.user_id },
-        {
-          provider,
-          user_id: secondaryUserId,
-        }
-      )
-    } else {
-      await management.userIdentities.link(
-        { id: primaryUser.user_id },
-        {
-          provider,
-          user_id: secondaryUserId,
-        }
-      )
+    if (typeof api.authentication?.setPrimaryUser === 'function') {
+      api.authentication.setPrimaryUser(primaryUser.user_id)
     }
 
-    // Keep primary user as canonical subject for downstream Actions & session
-    api.authentication.setPrimaryUser(primaryUser.user_id)
     console.log(`Linked ${event.user.user_id} to primary user ${primaryUser.user_id}`)
   } catch (err) {
     console.error('Account linking failed:', err)

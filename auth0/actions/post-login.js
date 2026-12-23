@@ -14,13 +14,13 @@ exports.onExecutePostLogin = async (event, api) => {
   }
 
   const orgId = event.organization?.id || event.user.app_metadata?.default_org_id || null
-  let userRole = event.user.app_metadata?.role
+  let userRole = event.user.app_metadata?.role || 'member'
   let activeOrgId = orgId
 
   const syncPayload = {
     user_id: event.user.user_id,
     email: event.user.email,
-    email_verified: event.user.email_verified,
+    email_verified: Boolean(event.user.email_verified),
     name:
       event.user.name || `${event.user.given_name || ''} ${event.user.family_name || ''}`.trim(),
     picture: event.user.picture,
@@ -58,14 +58,11 @@ exports.onExecutePostLogin = async (event, api) => {
     clearTimeout(timeoutId)
   }
 
-  // Stamp namespaced claims for SPA + API authorization
   if (activeOrgId) {
     api.idToken.setCustomClaim('https://app.easyops.co.za/tenant_id', activeOrgId)
     api.accessToken.setCustomClaim('https://app.easyops.co.za/tenant_id', activeOrgId)
-
-    // Stamp on accessToken (and idToken if needed) for downstream RLS/DB policies
-    api.accessToken.setCustomClaim('https://app.easyops.co.za/auth0_org_id', activeOrgId)
     api.idToken.setCustomClaim('https://app.easyops.co.za/auth0_org_id', activeOrgId)
+    api.accessToken.setCustomClaim('https://app.easyops.co.za/auth0_org_id', activeOrgId)
   }
 
   api.idToken.setCustomClaim('https://app.easyops.co.za/role', userRole)

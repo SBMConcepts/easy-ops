@@ -238,6 +238,19 @@ app.post('/api/login', handleLogin)
 // Identity Synchronization Webhook (Auth0 Actions)
 app.use('/api/auth/sync', authSyncRouter)
 
+// Public Invitation Validation & Acceptance (outside operationalRouter so invited
+// users without an existing org membership or owner/admin role can validate/accept)
+const publicInvitationsRouter = express.Router()
+publicInvitationsRouter.get('/validate/:token', (req, res, next) => {
+  req.url = `/validate/${encodeURIComponent(req.params.token)}`
+  invitationsRouter(req, res, next)
+})
+publicInvitationsRouter.post('/accept', (req, res, next) => {
+  req.url = '/accept'
+  invitationsRouter(req, res, next)
+})
+app.use('/api/invitations', publicInvitationsRouter)
+
 // Paystack Billing Webhook (Validated via HMAC-SHA512 using req.rawBody)
 const paystackWebhookRouter = express.Router()
 paystackWebhookRouter.use('/', billingRouter)

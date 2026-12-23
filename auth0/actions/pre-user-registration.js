@@ -23,8 +23,7 @@ exports.onExecutePreUserRegistration = async (event, api) => {
   const rawInvitation = clientMetadata.invitation ?? event.request?.query?.invitation ?? ''
   const invitationToken = typeof rawInvitation === 'string' ? rawInvitation.trim() : ''
 
-  // Require a non-trivial invitation token (do not trust raw organization IDs alone)
-  if (invitationToken.length >= 16) {
+  if (/^[a-f0-9]{32,128}$/i.test(invitationToken)) {
     return
   }
 

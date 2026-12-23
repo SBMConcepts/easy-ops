@@ -3,14 +3,18 @@
  * @param {Event} event - Email payload, recipient, and message metadata.
  */
 exports.onExecuteSendEmail = async (event) => {
-  const apiKey = event.secrets.RESEND_API_KEY
-  const senderAddress = event.secrets.SENDER_EMAIL || 'noreply@easyops.co.za'
-  const senderName = event.secrets.SENDER_NAME || 'EasyOps'
+  const apiKey = event.secrets.RESEND_API_KEY?.trim()
+  const senderAddress = (event.secrets.SENDER_EMAIL || 'noreply@easyops.co.za').trim()
+  const senderName = (event.secrets.SENDER_NAME || 'EasyOps').trim()
   const from = senderAddress.includes('<') ? senderAddress : `${senderName} <${senderAddress}>`
 
   const notification = event.notification || {}
-  const to = notification.to
-  const subject = notification.subject
+  const rawTo = notification.to
+  const recipients = (Array.isArray(rawTo) ? rawTo : [rawTo])
+    .map((addr) => (typeof addr === 'string' ? addr.trim() : ''))
+    .filter(Boolean)
+
+  const subject = typeof notification.subject === 'string' ? notification.subject.trim() : ''
   const html = notification.html
   const text = notification.text
 
@@ -19,9 +23,9 @@ exports.onExecuteSendEmail = async (event) => {
     return
   }
 
-  if (!to || !subject || (!html && !text)) {
+  if (recipients.length === 0 || !subject || (!html && !text)) {
     console.error('Incomplete Auth0 email notification payload; skipping send.', {
-      hasTo: Boolean(to),
+      recipientCount: recipients.length,
       hasSubject: Boolean(subject),
       hasHtml: Boolean(html),
       hasText: Boolean(text),
@@ -41,7 +45,7 @@ exports.onExecuteSendEmail = async (event) => {
       },
       body: JSON.stringify({
         from,
-        to: Array.isArray(to) ? to : [to],
+        to: recipients,
         subject,
         ...(html ? { html } : {}),
         ...(text ? { text } : {}),
