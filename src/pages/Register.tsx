@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import React, { useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, MailCheck, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useOrgApi } from '../hooks/useOrgApi'

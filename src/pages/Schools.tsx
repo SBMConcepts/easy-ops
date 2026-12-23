@@ -1,5 +1,4 @@
 'use client'
-import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
   ArrowRight,
@@ -240,10 +239,10 @@ const Schools = () => {
 
               <div className="schools-actions">
                 <Button size="lg" className="schools-button schools-button--primary">
-                  <Link to="/get-started?plan=Trial">
+                  <a href="/get-started?plan=Trial">
                     Book a school demo
                     <ArrowRight className="schools-button__icon" />
-                  </Link>
+                  </a>
                 </Button>
                 <Button
                   size="lg"
@@ -524,17 +523,17 @@ const Schools = () => {
                 size="lg"
                 className="schools-button schools-button--primary schools-button--wide"
               >
-                <Link to="/get-started?plan=Trial">
+                <a href="/get-started?plan=Trial">
                   Book a school pilot
                   <ArrowRight className="schools-button__icon" />
-                </Link>
+                </a>
               </Button>
               <Button
                 size="lg"
                 variant="outline"
                 className="schools-button schools-button--outline schools-button--wide"
               >
-                <Link to="/contact">Talk to our team</Link>
+                <a href="/contact">Talk to our team</a>
               </Button>
             </div>
           </motion.div>

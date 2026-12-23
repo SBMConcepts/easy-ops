@@ -1,7 +1,7 @@
 'use client'
 import { useState, useEffect, useRef } from 'react'
 import '../styles/topnavbar.css'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
 import BrandLogo from '../assets/EasyOps Logo.png'
 
 const NAV_ITEMS = [
@@ -21,7 +21,6 @@ const LOGIN_URL = `${APP_URL}/login`
 /** Marketing-site top navigation bar: scroll-spy section links, mobile drawer, and the demo-request modal trigger. */
 export default function TopNavBar() {
   const [activeItem, setActiveItem] = useState<NavId | null>(null)
-  const navigate = useNavigate()
   const location = useLocation()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const navRef = useRef<HTMLDivElement>(null)
@@ -100,14 +99,14 @@ export default function TopNavBar() {
     setDrawerOpen(false)
 
     if (id === 'register') {
-      navigate('/register')
+      window.location.assign('/register')
       return
     }
 
     // Nav sections only exist on the home page. When on another route,
     // navigate home first and let Index scroll to the target section.
     if (location.pathname !== '/') {
-      navigate('/', { state: { scrollTo: id } })
+      window.location.assign('/')
       return
     }
 

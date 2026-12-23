@@ -1,5 +1,4 @@
 'use client'
-import { Link } from 'react-router-dom'
 import '../styles/footer.css'
 import BrandLogo from '../assets/EasyOps Logo.png'
 import BrandName from '../assets/EasyOps Name.png'
@@ -41,9 +40,9 @@ export default function Footer() {
             <ul className="footer__nav-list">
               {COMPANY_LINKS.map(({ label, to }) => (
                 <li key={to}>
-                  <Link to={to} className="footer__nav-link">
+                  <a href={to} className="footer__nav-link">
                     {label}
-                  </Link>
+                  </a>
                 </li>
               ))}
             </ul>
@@ -54,9 +53,9 @@ export default function Footer() {
             <ul className="footer__nav-list">
               {LEGAL_LINKS.map(({ label, to }) => (
                 <li key={to}>
-                  <Link to={to} className="footer__nav-link">
+                  <a href={to} className="footer__nav-link">
                     {label}
-                  </Link>
+                  </a>
                 </li>
               ))}
             </ul>
@@ -88,9 +87,9 @@ export default function Footer() {
                 </a>
               </li>
               <li>
-                <Link to="/become-a-partner" className="footer__nav-link">
+                <a href="/become-a-partner" className="footer__nav-link">
                   Become a Partner
-                </Link>
+                </a>
               </li>
             </ul>
           </div>

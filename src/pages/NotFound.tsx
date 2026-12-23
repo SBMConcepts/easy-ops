@@ -126,18 +126,18 @@ const NotFound = () => {
                 transition={{ duration: 0.6, delay: 0.5 }}
                 className="notfound-actions"
               >
-                <Link to="/" className="notfound-btn notfound-btn--primary">
+                <a href="/" className="notfound-btn notfound-btn--primary">
                   <Home className="notfound-btn__icon" />
                   Back to Home
-                </Link>
-                <Link to="/login" className="notfound-btn notfound-btn--outline">
+                </a>
+                <a href="/login" className="notfound-btn notfound-btn--outline">
                   <LogIn className="notfound-btn__icon" />
                   Open the App
-                </Link>
-                <Link to="/support" className="notfound-btn notfound-btn--ghost">
+                </a>
+                <a href="/support" className="notfound-btn notfound-btn--ghost">
                   <ArrowLeft className="notfound-btn__icon notfound-btn__icon--flip" />
                   Get Support
-                </Link>
+                </a>
               </motion.div>
             </div>
 
@@ -218,10 +218,10 @@ const NotFound = () => {
             <ul className="notfound-quicklinks__list">
               {NAV_ITEMS.map((link) => (
                 <li key={link.label}>
-                  <Link to={link.to} className="notfound-quicklinks__link">
+                  <a href={link.to} className="notfound-quicklinks__link">
                     <link.icon className="notfound-quicklinks__link-icon" />
                     {link.label}
-                  </Link>
+                  </a>
                 </li>
               ))}
             </ul>

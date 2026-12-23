@@ -1,6 +1,5 @@
 import '../styles/pricingsection.css'
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Check } from 'lucide-react'
 import { Card } from '@/components/ui/card'
