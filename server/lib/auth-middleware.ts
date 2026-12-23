@@ -30,6 +30,7 @@ declare global {
 }
 
 export interface AuthContext {
+  sub?: string
   userId?: string
   auth0UserId?: string
   orgId?: string | null
@@ -43,6 +44,7 @@ export interface AuthedRequest extends Omit<Request, 'orgId'> {
   auth?: AuthContext
   orgId?: string | null
   role?: string | null
+  memberRole?: string | null
 }
 
 export function requireAuth(req: Request, res: Response, next: NextFunction) {

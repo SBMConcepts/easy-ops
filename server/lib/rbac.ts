@@ -18,6 +18,15 @@ export type ExtendedPermission =
   | 'read:org_leave'
   | 'write:org_leave'
   | 'read:org_attendance'
+  | 'read:org_roles'
+  | 'write:org_roles'
+  | 'delete:org_roles'
+  | 'read:org_roster_shifts'
+  | 'write:org_roster_shifts'
+  | 'delete:org_roster_shifts'
+  | 'read:org_shifts'
+  | 'write:org_shifts'
+  | 'delete:org_shifts'
   | 'read:labour_forecasts'
   | 'write:labour_forecasts'
   | 'read:labour_alerts'
@@ -62,6 +71,15 @@ export const ROLE_PERMISSIONS: Record<OrgRole, readonly Permission[]> = {
     'read:org_leave',
     'write:org_leave',
     'read:org_attendance',
+    'read:org_roles',
+    'write:org_roles',
+    'delete:org_roles',
+    'read:org_roster_shifts',
+    'write:org_roster_shifts',
+    'delete:org_roster_shifts',
+    'read:org_shifts',
+    'write:org_shifts',
+    'delete:org_shifts',
     'read:labour_forecasts',
     'write:labour_forecasts',
     'read:labour_alerts',
@@ -94,6 +112,14 @@ export const ROLE_PERMISSIONS: Record<OrgRole, readonly Permission[]> = {
     'read:org_leave',
     'write:org_leave',
     'read:org_attendance',
+    'read:org_roles',
+    'write:org_roles',
+    'read:org_roster_shifts',
+    'write:org_roster_shifts',
+    'delete:org_roster_shifts',
+    'read:org_shifts',
+    'write:org_shifts',
+    'delete:org_shifts',
     'read:labour_forecasts',
     'write:labour_forecasts',
     'read:labour_alerts',
@@ -121,6 +147,10 @@ export const ROLE_PERMISSIONS: Record<OrgRole, readonly Permission[]> = {
     'read:compliance',
     'read:org_leave',
     'read:org_attendance',
+    'read:org_roles',
+    'read:org_roster_shifts',
+    'write:org_roster_shifts',
+    'read:org_shifts',
     'read:labour_forecasts',
     'read:labour_alerts',
     'read:safety_templates',
@@ -151,6 +181,18 @@ export const INVITABLE_ROLES: readonly Exclude<OrgRole, 'owner'>[] = [
 
 export function isOrgRole(value: unknown): value is OrgRole {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(ROLE_RANK, value)
+}
+
+const ACCESS_ROLES: ReadonlySet<string> = new Set<AccessRole>([
+  'owner',
+  'admin',
+  'manager',
+  'member',
+  'viewer',
+])
+
+export function isAccessRole(value: unknown): value is AccessRole {
+  return typeof value === 'string' && ACCESS_ROLES.has(value)
 }
 
 export function normalizeRole(rawRole: unknown, fallback: OrgRole = 'member'): OrgRole {

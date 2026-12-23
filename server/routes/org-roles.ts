@@ -7,7 +7,7 @@ import {
   type AuthedRequest,
 } from '../lib/auth-middleware.js'
 import { supabaseAdmin } from '../lib/supabase-admin.js'
-import { isAccessRole } from '../lib/rbac.js'
+import { isOrgRole } from '../lib/rbac.js'
 
 const router = Router()
 
@@ -44,7 +44,7 @@ router.post(
     }
     // base_role is optional; when present it maps this job title down to an
     // access tier and must be one of the known tiers.
-    if (body.base_role != null && !isAccessRole(body.base_role)) {
+    if (body.base_role != null && !isOrgRole(body.base_role)) {
       res.status(400).json({ error: 'base_role must be one of: owner, admin, manager, member.' })
       return
     }

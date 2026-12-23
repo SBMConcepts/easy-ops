@@ -16,7 +16,7 @@ const SECTORS = [
     icon: Headset,
     title: 'Customer Support',
     desc: 'Already using EasyOps? Our support team is here to help you resolve any issue.',
-    email: 'support@easyops.co.za',
+    email: 'admin@easyops.co.za',
   },
   {
     icon: TrendingUp,
