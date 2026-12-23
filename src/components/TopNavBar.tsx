@@ -17,6 +17,7 @@ type NavId = 'home' | 'features' | 'how-it-works' | 'benefits' | 'pricing' | 'ct
 
 const APP_URL = (import.meta.env.VITE_APP_URL || 'https://app.easyops.co.za').replace(/\/+$/, '')
 const LOGIN_URL = `${APP_URL}/login`
+
 /** Marketing-site top navigation bar: scroll-spy section links, mobile drawer, and the demo-request modal trigger. */
 export default function TopNavBar() {
   const [activeItem, setActiveItem] = useState<NavId | null>(null)
@@ -120,6 +121,11 @@ export default function TopNavBar() {
     scrollToSection(id)
   }
 
+  const handleLoginClick = () => {
+    setDrawerOpen(false)
+    window.location.assign(LOGIN_URL)
+  }
+
   return (
     <>
       <div className="top-navbar-header" ref={navRef}>
@@ -162,9 +168,10 @@ export default function TopNavBar() {
           {/* ── Desktop CTA (hidden on mobile via CSS) ── */}
           <div className="top-navbar-navigation-actions">
             <button
+              type="button"
               className="top-navbar-button"
               aria-label="Login"
-              onClick={() => navigate(LOGIN_URL)}
+              onClick={handleLoginClick}
             >
               <div className="top-navbar-button-text">Login</div>
             </button>
@@ -172,6 +179,7 @@ export default function TopNavBar() {
 
           {/* ── Hamburger (visible on mobile only via CSS) ── */}
           <button
+            type="button"
             ref={hamburgerRef}
             className="top-navbar-hamburger"
             aria-label={drawerOpen ? 'Close menu' : 'Open menu'}
@@ -220,10 +228,7 @@ export default function TopNavBar() {
             type="button"
             className="top-navbar-drawer-button"
             aria-label="Login"
-            onClick={() => {
-              setDrawerOpen(false)
-              navigate(LOGIN_URL)
-            }}
+            onClick={handleLoginClick}
           >
             <span className="top-navbar-drawer-button-text">Login</span>
           </button>
