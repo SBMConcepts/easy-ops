@@ -15,11 +15,13 @@ export const DashboardRouter: React.FC = () => {
   const role = user?.role?.toLowerCase()
 
   switch (role) {
+    case 'owner':
+      return <AdminDashboard />
     case 'admin':
       return <AdminDashboard />
     case 'manager':
       return <ManagerDashboard />
-    case 'employee':
+    case 'member':
     default:
       return <EmployeeDashboard />
   }

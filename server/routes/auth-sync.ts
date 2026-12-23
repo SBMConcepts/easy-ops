@@ -1,6 +1,6 @@
 import crypto from 'crypto'
 import { Router, Request, Response } from 'express'
-import { pool, query } from '../lib/database.js'
+import { pool } from '../lib/database.js'
 import type { OrgRole } from '../lib/permissions.js'
 
 const router = Router()

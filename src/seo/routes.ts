@@ -55,7 +55,7 @@ export const NOINDEX_PREFIXES: string[] = [
   '/reset-password',
   '/accept-invite',
   '/invite',
-  '/error',
+  '/notfound',
   '/workspace',
 ]
 

@@ -3,7 +3,7 @@ import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth, useAuthRole, type OrgRole } from '../contexts/AuthContext'
 import { DashboardLoader } from '../pages/dashboard/DashboardLoader'
 
-const LOGIN_PATH = '/login'
+const LOGIN_PATH = 'https://app.easyops.co.za/login'
 const ONBOARDING_PATH = '/dashboard/onboarding'
 const DEFAULT_APP_PATH = '/dashboard'
 

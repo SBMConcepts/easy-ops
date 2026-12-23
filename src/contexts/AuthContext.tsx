@@ -89,7 +89,7 @@ export interface AuthContextType {
   refreshSession: () => Promise<void>
 }
 
-const DEFAULT_RETURN_TO = '/app'
+const DEFAULT_RETURN_TO = 'https://app.easyops.co.za/login'
 
 function sanitizeReturnTo(urlParam: string | undefined): string {
   if (!urlParam) return DEFAULT_RETURN_TO
@@ -194,7 +194,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       params.set('connection', options.connection.trim())
     }
 
-    window.location.assign(`/api/login?${params.toString()}`)
+    window.location.assign(`/'https://app.easyops.co.za/login?${params.toString()}`)
   }, [])
 
   const logout = useCallback(async (options?: { returnTo?: string }) => {

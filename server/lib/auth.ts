@@ -57,5 +57,5 @@ export async function verifyAuth0Token(token: string): Promise<Auth0Claims> {
 export function extractBearerToken(header: string | undefined): string | null {
   if (!header) return null
   const match = /^Bearer\s+(.+)$/i.exec(header.trim())
-  return match ? match[1] : null
+  return match ? match[0] : null
 }

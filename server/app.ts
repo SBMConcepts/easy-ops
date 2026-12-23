@@ -199,7 +199,7 @@ app.post('/api/demo-request', (req: Request, res: Response) => {
 })
 
 // Server-Managed OIDC Login Initiator with returnTo Protection
-app.get('/api/login', (req: Request, res: Response) => {
+app.post('/api/login', (req: Request, res: Response) => {
   const { organization, invitation, returnTo, connection } = req.query
 
   // Enforce relative paths starting with / to prevent open-redirect exploits
