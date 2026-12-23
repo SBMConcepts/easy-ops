@@ -38,7 +38,7 @@ function verify(email, callback) {
     const query = `
       UPDATE user_credentials
       SET email_verified = true, updated_at = NOW()
-      WHERE LOWER(email) = $1
+      WHERE LOWER(email::text) = $2
       RETURNING id;
     `
 

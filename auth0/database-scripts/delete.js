@@ -31,25 +31,22 @@ function remove(id, callback) {
   }
 
   client.connect((connectErr) => {
-    if (connectErr) {
-      return done(connectErr)
-    }
+    if (connectErr) return done(connectErr)
 
     const query = `
-      DELETE FROM user_credentials
-      WHERE id::text = $1 OR LOWER(email) = LOWER($1)
+      DELETE FROM public.user_credentials
+      WHERE id::text = $1
+         OR auth0_user_id = $1
+         OR auth0_user_id = ('auth0|' || $1)
+         OR LOWER(email::text) = LOWER($1)
       RETURNING id;
     `
 
     client.query(query, [identifier], (queryErr, result) => {
-      if (queryErr) {
-        return done(queryErr)
-      }
-
+      if (queryErr) return done(queryErr)
       if (!result.rows || result.rows.length === 0) {
         return done(new ValidationError('user_not_found', 'User profile not found.'))
       }
-
       return done(null, true)
     })
   })

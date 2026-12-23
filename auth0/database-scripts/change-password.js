@@ -46,7 +46,7 @@ function changePassword(email, newPassword, callback) {
       const query = `
         UPDATE user_credentials
         SET password_hash = $1, updated_at = NOW()
-        WHERE LOWER(email) = $2
+        WHERE LOWER(email::text) = $2
         RETURNING id;
       `
 
