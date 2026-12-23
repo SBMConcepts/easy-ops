@@ -145,7 +145,7 @@ const Hero = () => {
                 </button>
                 <button
                   className="hero-cta-button hero-cta-button--outline"
-                  onClick={() => (window.location.href = '/contact')}
+                  onClick={() => (window.location.href = '/contactus')}
                 >
                   <div className="hero-cta-button-text">Contact Us</div>
                 </button>
