@@ -12,6 +12,7 @@ import EducationConnectPage from './pages/EducationConnect'
 import ContactUsPage from './pages/ContactUs'
 import CareersPage from './pages/Careers'
 import SupportPage from './pages/Support'
+import NotFound from './pages/NotFound'
 
 // Public Auth & Onboarding Pages
 import LoginPage from './pages/LoginPage'
@@ -27,6 +28,41 @@ import TermsOfService from './pages/TermsOfService'
 import TermsOfUse from './pages/TermsOfUse'
 import Disclaimer from './pages/Disclaimer'
 import BecomePartner from './pages/BecomePartner'
+
+interface RouteErrorBoundaryProps {
+  resetKey: string
+  children: React.ReactNode
+}
+
+interface RouteErrorBoundaryState {
+  hasError: boolean
+}
+
+class RouteErrorBoundary extends React.Component<RouteErrorBoundaryProps, RouteErrorBoundaryState> {
+  state: RouteErrorBoundaryState = { hasError: false }
+
+  static getDerivedStateFromError(): RouteErrorBoundaryState {
+    return { hasError: true }
+  }
+
+  componentDidCatch(error: Error, info: React.ErrorInfo): void {
+    // Send to your error tracker (e.g., Sentry) here if configured
+    console.error('Route render error:', error, info.componentStack)
+  }
+
+  componentDidUpdate(prevProps: RouteErrorBoundaryProps): void {
+    if (prevProps.resetKey !== this.props.resetKey && this.state.hasError) {
+      this.setState({ hasError: false })
+    }
+  }
+
+  render(): React.ReactNode {
+    if (this.state.hasError) {
+      return <NotFound />
+    }
+    return this.props.children
+  }
+}
 
 const APP_HOST = 'app.easyops.co.za'
 const RAW_APP_URL = (import.meta.env.VITE_APP_URL || `https://${APP_HOST}`)
@@ -88,7 +124,11 @@ const OriginGuard: React.FC<OriginGuardProps> = ({ children }) => {
     return null
   }
 
-  return <>{children}</>
+  return (
+    <RouteErrorBoundary resetKey={`${location.pathname}${location.search}`}>
+      {children}
+    </RouteErrorBoundary>
+  )
 }
 
 export default function App() {
@@ -112,13 +152,11 @@ export default function App() {
               <Route path="/terms-of-use" element={<TermsOfUse />} />
               <Route path="/disclaimer" element={<Disclaimer />} />
               <Route path="/become-a-partner" element={<BecomePartner />} />
-
               {/* Public Auth & Onboarding */}
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
               <Route path="/onboarding" element={<OnboardingPage />} />
               <Route path="/accept-invite" element={<InviteAcceptPage />} />
-
               {/* Protected Workspace & Dashboard */}
               <Route
                 path="/app/*"
@@ -129,9 +167,8 @@ export default function App() {
                 }
               />
               <Route path="/workspace/*" element={<Navigate to="/app" replace />} />
-
               {/* Fallback */}
-              <Route path="*" element={<Navigate to="/" replace />} />
+              <Route path="*" element={<NotFound />} />{' '}
             </Routes>
           </OriginGuard>
         </BrowserRouter>

@@ -14,7 +14,7 @@ exports.onExecutePostLogin = async (event, api) => {
   }
 
   const orgId = event.organization?.id || event.user.app_metadata?.default_org_id || null
-  let userRole = event.user.app_metadata?.role || 'member'
+  let userRole = event.user.app_metadata?.role
   let activeOrgId = orgId
 
   const syncPayload = {
