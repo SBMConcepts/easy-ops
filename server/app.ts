@@ -47,15 +47,17 @@ const DEFAULT_ORIGINS = [
   'https://app.easyops.co.za',
   'https://easyops.co.za',
   'http://localhost:5173',
-  'http://localhost:8787',
 ]
 
-const ENV_ORIGINS = (process.env.CORS_ALLOWED_ORIGINS || '')
-  .split(',')
-  .map((o) => o.trim().replace(/\/+$/, ''))
-  .filter(Boolean)
+const ENV_ORIGINS = [
+  process.env.APP_BASE_URL,
+  process.env.BASE_URL,
+  ...(process.env.CORS_ALLOWED_ORIGINS || '').split(','),
+]
+  .filter((origin): origin is string => Boolean(origin))
+  .map((origin) => origin.trim().replace(/\/+$/, ''))
 
-const ALLOWED_ORIGINS = new Set([...DEFAULT_ORIGINS, ...ENV_ORIGINS])
+const allowedOrigins = new Set([...DEFAULT_ORIGINS, ...ENV_ORIGINS])
 
 const APP_BASE_URL = (
   process.env.APP_BASE_URL ||
@@ -64,6 +66,8 @@ const APP_BASE_URL = (
 )
   .trim()
   .replace(/\/+$/, '')
+
+const isProduction = process.env.NODE_ENV === 'production'
 
 app.disable('x-powered-by')
 app.disable('etag')
@@ -90,15 +94,11 @@ const corsOptions: cors.CorsOptions = {
       return
     }
     const normalizedOrigin = requestOrigin.trim().replace(/\/+$/, '')
-    if (ALLOWED_ORIGINS.has(normalizedOrigin)) {
-      callback(null, true)
-      return
-    }
-    callback(null, false)
+    callback(null, allowedOrigins.has(normalizedOrigin) ? requestOrigin : false)
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Org-Id', 'x-api-key', 'X-Requested-With'],
+  allowedHeaders: ['Authorization', 'Content-Type', 'X-Org-Id', 'x-api-key', 'X-Requested-With'],
   optionsSuccessStatus: 204,
 }
 
@@ -126,14 +126,18 @@ const auth0Domain = (process.env.VITE_AUTH0_DOMAIN || process.env.AUTH0_DOMAIN |
   .replace(/^https?:\/\//, '')
   .replace(/\/$/, '')
 
+const auth0ClientId = process.env.AUTH0_CLIENT_ID || process.env.VITE_AUTH0_CLIENT_ID
+const auth0ClientSecret = process.env.AUTH0_CLIENT_SECRET
+const auth0Audience = process.env.VITE_AUTH0_AUDIENCE || process.env.AUTH0_AUDIENCE
+
 const sessionSecret =
   process.env.AUTH0_SESSION_SECRET || process.env.AUTH0_SECRET || process.env.AUTH0_SYNC_SECRET
 
-if (process.env.NODE_ENV === 'production' && !sessionSecret) {
+if (isProduction && !sessionSecret) {
   throw new Error('AUTH0_SESSION_SECRET must be set in production')
 }
 
-if (process.env.NODE_ENV === 'production' && (!auth0Domain || !process.env.AUTH0_CLIENT_ID)) {
+if (isProduction && (!auth0Domain || !auth0ClientId)) {
   console.warn('[WARNING] Missing Auth0 Domain or Client ID environment variables.')
 }
 
@@ -143,12 +147,12 @@ app.use(
     auth0Logout: true,
     secret: sessionSecret || 'dev-only-local-secret-change-me-32chars',
     baseURL: APP_BASE_URL,
-    clientID: process.env.AUTH0_CLIENT_ID,
-    clientSecret: process.env.AUTH0_CLIENT_SECRET,
+    clientID: auth0ClientId,
+    ...(auth0ClientSecret ? { clientSecret: auth0ClientSecret } : {}),
     issuerBaseURL: auth0Domain ? `https://${auth0Domain}` : undefined,
     authorizationParams: {
       response_type: 'code',
-      audience: process.env.VITE_AUTH0_AUDIENCE || process.env.AUTH0_AUDIENCE,
+      ...(auth0Audience ? { audience: auth0Audience } : {}),
       scope: 'openid profile email offline_access',
     },
     routes: {
@@ -162,9 +166,9 @@ app.use(
       rolling: true,
       rollingDuration: 24 * 60 * 60, // 24 Hours
       cookie: {
-        sameSite: 'Lax',
-        secure: process.env.NODE_ENV === 'production',
         httpOnly: true,
+        sameSite: 'Lax',
+        secure: isProduction,
       },
     },
   })
@@ -202,7 +206,12 @@ app.post('/api/demo-request', (req: Request, res: Response) => {
 
 // Server-Managed OIDC Login Initiator with returnTo Protection
 const handleLogin = (req: Request, res: Response) => {
-  const { organization, invitation, returnTo, connection } = req.query
+  const source =
+    req.method === 'POST' && req.body && typeof req.body === 'object'
+      ? { ...req.query, ...req.body }
+      : req.query
+
+  const { organization, invitation, returnTo, connection } = source as Record<string, unknown>
 
   // Enforce relative paths starting with / to prevent open-redirect exploits
   const safeReturnTo =
@@ -216,8 +225,8 @@ const handleLogin = (req: Request, res: Response) => {
   void res.oidc.login({
     returnTo: safeReturnTo,
     authorizationParams: {
-      ...(typeof organization === 'string' ? { organization } : {}),
-      ...(typeof invitation === 'string' ? { invitation } : {}),
+      ...(typeof organization === 'string' && organization ? { organization } : {}),
+      ...(typeof invitation === 'string' && invitation ? { invitation } : {}),
       ...(connection === 'google-oauth2' || connection === 'sms' ? { connection } : {}),
     },
   })
