@@ -38,7 +38,7 @@ export interface AlertQuery {
 // ── Forecast snapshots ──────────────────────────────────────────────────────
 /** Fetch labour forecast snapshots, optionally filtered by site and date range. */
 export function useForecasts(params?: ForecastQuery) {
-  const { apiFetch } = useOrgApi()
+  const { fetchJson } = useOrgApi()
   const { user } = useAuth()
 
   return useQuery({
@@ -51,8 +51,8 @@ export function useForecasts(params?: ForecastQuery) {
       if (params?.to) search.set('to', params.to)
       if (params?.limit) search.set('limit', String(params.limit))
       const qs = search.toString()
-      const res = await apiFetch<{ forecasts?: ForecastRow[] }>(
-        `labour-forecasts${qs ? `?${qs}` : ''}`
+      const res = await fetchJson<{ forecasts?: ForecastRow[] }>(
+        `/api/labour-forecasts${qs ? `?${qs}` : ''}`
       )
       return res?.forecasts ?? []
     },
@@ -64,7 +64,7 @@ export function useForecasts(params?: ForecastQuery) {
 // ── Alerts ──────────────────────────────────────────────────────────────────
 /** Fetch labour-forecasting alerts, optionally filtered by status. */
 export function useAlerts(params?: AlertQuery) {
-  const { apiFetch } = useOrgApi()
+  const { fetchJson } = useOrgApi()
   const { user } = useAuth()
 
   return useQuery({
@@ -74,7 +74,9 @@ export function useAlerts(params?: AlertQuery) {
       if (params?.siteId) search.set('site_id', params.siteId)
       if (params?.status && params.status !== 'all') search.set('status', params.status)
       const qs = search.toString()
-      const res = await apiFetch<{ alerts?: AlertRow[] }>(`labour-alerts${qs ? `?${qs}` : ''}`)
+      const res = await fetchJson<{ alerts?: AlertRow[] }>(
+        `/api/labour-alerts${qs ? `?${qs}` : ''}`
+      )
       return res?.alerts ?? []
     },
     enabled: !!user,
@@ -85,13 +87,14 @@ export function useAlerts(params?: AlertQuery) {
 // ── Alert lifecycle (acknowledge / resolve / dismiss / reopen) ──────────────
 /** Update an alert's lifecycle status and invalidate the alerts cache. */
 export function useUpdateAlert() {
-  const { apiFetch } = useOrgApi()
+  const { fetchJson } = useOrgApi()
   const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: ({ id, status }: { id: string; status: AlertStatus }) =>
-      apiFetch<{ alert: AlertRow }>(`labour-alerts/${id}`, {
+      fetchJson<{ alert: AlertRow }>(`/api/labour-alerts/${id}`, {
         method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status }),
       }),
     onSuccess: () => {
@@ -122,13 +125,14 @@ export interface GenerateForecastResult {
 
 /** Trigger forecast generation (Express proxies to the forecasting Edge Function) and invalidate cached forecasts/alerts. */
 export function useGenerateForecast() {
-  const { apiFetch } = useOrgApi()
+  const { fetchJson } = useOrgApi()
   const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: (input: GenerateForecastInput = {}) =>
-      apiFetch<GenerateForecastResult>('labour-forecasts/generate', {
+      fetchJson<GenerateForecastResult>('/api/labour-forecasts/generate', {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           site_id: input.siteId ?? undefined,
           horizon_days: input.horizonDays ?? 7,

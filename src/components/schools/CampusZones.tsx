@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MapPin, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '../../contexts/AuthContext'
-import { useDB } from '../../contexts/DatabaseContext'
+import { useDatabase } from '../../contexts/DatabaseContext'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { Label } from '../ui/label'
@@ -87,7 +87,7 @@ export default function CampusZones({
   roles: RoleOption[]
 }) {
   const { organization, user } = useAuth()
-  const supabase = useDB()
+  const { supabase } = useDatabase()
   const queryClient = useQueryClient()
   const canWrite = Boolean(user?.role && ['owner', 'admin', 'manager'].includes(user.role))
   const [form, setForm] = useState<ZoneForm>(EMPTY_FORM)
@@ -101,9 +101,9 @@ export default function CampusZones({
     error,
   } = useQuery({
     queryKey: ['school-campus-zones', orgId],
-    enabled: Boolean(orgId),
+    enabled: Boolean(orgId && supabase),
     queryFn: async () => {
-      if (!orgId) {
+      if (!orgId || !supabase) {
         return { zones: [], assignments: [] }
       }
       const [zoneResult, assignmentResult] = await Promise.all([
@@ -140,8 +140,8 @@ export default function CampusZones({
 
   const saveZone = useMutation({
     mutationFn: async () => {
-      if (!orgId) {
-        throw new Error('Organization context is missing.')
+      if (!orgId || !supabase) {
+        throw new Error('Organization context or database client is missing.')
       }
       const latitude = Number(form.center_lat)
       const longitude = Number(form.center_lng)
@@ -219,8 +219,8 @@ export default function CampusZones({
 
   const deleteZone = useMutation({
     mutationFn: async (zoneId: string) => {
-      if (!orgId) {
-        throw new Error('Organization context is missing.')
+      if (!orgId || !supabase) {
+        throw new Error('Organization context or database client is missing.')
       }
       const { error: deleteError } = await supabase
         .from('school_campus_zones')

@@ -109,14 +109,14 @@ export const safetyKeys = {
 // ── Checklist templates ──────────────────────────────────────────────────────
 /** Fetch the org's safety checklist templates. */
 export function useSafetyTemplates(activeOnly = false) {
-  const { apiFetch } = useOrgApi()
+  const { fetchJson } = useOrgApi()
   const { user } = useAuth()
 
   return useQuery({
     queryKey: safetyKeys.templates(),
     queryFn: async () => {
       const qs = activeOnly ? '?active=1' : ''
-      const res = await apiFetch<{ templates?: SafetyTemplate[] }>(`safety/templates${qs}`)
+      const res = await fetchJson<{ templates?: SafetyTemplate[] }>(`/api/safety/templates${qs}`)
       return res?.templates ?? []
     },
     enabled: !!user,
@@ -126,13 +126,14 @@ export function useSafetyTemplates(activeOnly = false) {
 
 /** Create a safety checklist template. */
 export function useCreateTemplate() {
-  const { apiFetch } = useOrgApi()
+  const { fetchJson } = useOrgApi()
   const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: (input: CreateTemplateInput) =>
-      apiFetch<{ template: SafetyTemplate }>('safety/templates', {
+      fetchJson<{ template: SafetyTemplate }>('/api/safety/templates', {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
       }),
     onSuccess: () => {
@@ -143,13 +144,14 @@ export function useCreateTemplate() {
 
 /** Update a safety checklist template. */
 export function useUpdateTemplate() {
-  const { apiFetch } = useOrgApi()
+  const { fetchJson } = useOrgApi()
   const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: ({ id, ...rest }: UpdateTemplateInput) =>
-      apiFetch<{ template: SafetyTemplate }>(`safety/templates/${id}`, {
+      fetchJson<{ template: SafetyTemplate }>(`/api/safety/templates/${id}`, {
         method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(rest),
       }),
     onSuccess: () => {
@@ -160,11 +162,12 @@ export function useUpdateTemplate() {
 
 /** Delete a safety checklist template. */
 export function useDeleteTemplate() {
-  const { apiFetch } = useOrgApi()
+  const { fetchJson } = useOrgApi()
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (id: string) => apiFetch<null>(`safety/templates/${id}`, { method: 'DELETE' }),
+    mutationFn: (id: string) =>
+      fetchJson<null>(`/api/safety/templates/${id}`, { method: 'DELETE' }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: safetyKeys.all })
     },
@@ -174,14 +177,16 @@ export function useDeleteTemplate() {
 // ── Checklist responses ──────────────────────────────────────────────────────
 /** Fetch submitted checklist responses, optionally filtered by template. */
 export function useSafetyResponses(templateId?: string) {
-  const { apiFetch } = useOrgApi()
+  const { fetchJson } = useOrgApi()
   const { user } = useAuth()
 
   return useQuery({
     queryKey: safetyKeys.responses(templateId),
     queryFn: async () => {
       const qs = templateId ? `?template_id=${templateId}` : ''
-      const res = await apiFetch<{ responses?: SafetyResponseListItem[] }>(`safety/responses${qs}`)
+      const res = await fetchJson<{ responses?: SafetyResponseListItem[] }>(
+        `/api/safety/responses${qs}`
+      )
       return res?.responses ?? []
     },
     enabled: !!user,
@@ -191,13 +196,14 @@ export function useSafetyResponses(templateId?: string) {
 
 /** Submit a completed checklist response. */
 export function useSubmitResponse() {
-  const { apiFetch } = useOrgApi()
+  const { fetchJson } = useOrgApi()
   const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: (input: SubmitResponseInput) =>
-      apiFetch<{ response: SafetyResponse }>('safety/responses', {
+      fetchJson<{ response: SafetyResponse }>('/api/safety/responses', {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
       }),
     onSuccess: () => {
@@ -209,7 +215,7 @@ export function useSubmitResponse() {
 // ── Incident reports ─────────────────────────────────────────────────────────
 /** Fetch incident reports, optionally filtered by status. */
 export function useIncidents(status?: IncidentStatus | 'all') {
-  const { apiFetch } = useOrgApi()
+  const { fetchJson } = useOrgApi()
   const { user } = useAuth()
   const effective = !status || status === 'all' ? undefined : status
 
@@ -217,7 +223,7 @@ export function useIncidents(status?: IncidentStatus | 'all') {
     queryKey: safetyKeys.incidents(effective),
     queryFn: async () => {
       const qs = effective ? `?status=${effective}` : ''
-      const res = await apiFetch<{ incidents?: IncidentListItem[] }>(`safety/incidents${qs}`)
+      const res = await fetchJson<{ incidents?: IncidentListItem[] }>(`/api/safety/incidents${qs}`)
       return res?.incidents ?? []
     },
     enabled: !!user,
@@ -227,12 +233,14 @@ export function useIncidents(status?: IncidentStatus | 'all') {
 
 /** Fetch a single incident report by id. */
 export function useIncident(id: string | null) {
-  const { apiFetch } = useOrgApi()
+  const { fetchJson } = useOrgApi()
 
   return useQuery({
     queryKey: safetyKeys.incident(id ?? ''),
     queryFn: async () => {
-      const res = await apiFetch<{ incident?: IncidentReport | null }>(`safety/incidents/${id}`)
+      const res = await fetchJson<{ incident?: IncidentReport | null }>(
+        `/api/safety/incidents/${id}`
+      )
       return res?.incident ?? null
     },
     enabled: !!id,
@@ -242,13 +250,14 @@ export function useIncident(id: string | null) {
 
 /** File a new safety incident report. */
 export function useFileIncident() {
-  const { apiFetch } = useOrgApi()
+  const { fetchJson } = useOrgApi()
   const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: (input: FileIncidentInput) =>
-      apiFetch<{ incident: IncidentReport }>('safety/incidents', {
+      fetchJson<{ incident: IncidentReport }>('/api/safety/incidents', {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
       }),
     onSuccess: () => {
@@ -259,13 +268,14 @@ export function useFileIncident() {
 
 /** Review (and update the status of) a filed incident. */
 export function useReviewIncident() {
-  const { apiFetch } = useOrgApi()
+  const { fetchJson } = useOrgApi()
   const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: ({ id, ...rest }: ReviewIncidentInput) =>
-      apiFetch<{ incident: IncidentReport }>(`safety/incidents/${id}`, {
+      fetchJson<{ incident: IncidentReport }>(`/api/safety/incidents/${id}`, {
         method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(rest),
       }),
     onSuccess: (_data, input) => {

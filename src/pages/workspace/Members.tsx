@@ -29,11 +29,11 @@ interface Member {
 
 /** Workspace settings page for inviting and managing org members. */
 export default function WorkspaceMembers() {
-  const { apiFetch } = useOrgApi()
-  const { hasPermission } = useAuthRole()
+  const { apiFetch, fetchJson } = useOrgApi()
+  const { isOwner, isAdmin } = useAuthRole()
   const queryClient = useQueryClient()
 
-  const canInvite = hasPermission('write:invitations')
+  const canInvite = isOwner || isAdmin
 
   const [inviteEmail, setInviteEmail] = useState('')
   const [inviteName, setInviteName] = useState('')
@@ -44,14 +44,14 @@ export default function WorkspaceMembers() {
   const { data: members = [], isLoading } = useQuery<Member[]>({
     queryKey: ['workspace-members'],
     queryFn: async () => {
-      const res = await apiFetch<{
+      const res = await fetchJson<{
         members?: Array<{
           id: string
           role: Member['role']
           status: string
           users: { email: string; full_name: string; mobile_number?: string } | null
         }>
-      }>('org-members')
+      }>('/api/org-members')
       return (res?.members ?? []).map((m) => ({
         id: m.id,
         email: m.users?.email ?? '',
@@ -66,8 +66,9 @@ export default function WorkspaceMembers() {
   // Invite Member Mutation
   const inviteMember = useMutation({
     mutationFn: async () => {
-      return apiFetch('invitations', {
+      return apiFetch('/api/invitations', {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: inviteEmail,
           full_name: inviteName,

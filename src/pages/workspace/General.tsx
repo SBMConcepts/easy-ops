@@ -24,19 +24,23 @@ export default function WorkspaceGeneral() {
   // Pre-fill from AuthContext
   useEffect(() => {
     if (organization) {
+      const orgMeta = organization as typeof organization & {
+        industry?: string
+        country?: string
+      }
       setFormData({
         name: organization.name || '',
-        industry: organization.industry || '',
-        country: organization.country || '',
+        industry: orgMeta.industry || '',
+        country: orgMeta.country || '',
       })
     }
   }, [organization])
 
   const saveConfig = useMutation({
     mutationFn: async (data: typeof formData) => {
-      // Assuming your backend supports PATCH /organizations/me
-      return apiFetch('organizations/me', {
+      return apiFetch('/api/organizations/me', {
         method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data),
       })
     },
@@ -65,7 +69,11 @@ export default function WorkspaceGeneral() {
         </div>
 
         <div className="settings-card-tab__content">
-          <form id="workspace-general-form" onSubmit={handleSubmit} className="settings-card-tab__form-grid">
+          <form
+            id="workspace-general-form"
+            onSubmit={handleSubmit}
+            className="settings-card-tab__form-grid"
+          >
             <div className="settings-card-tab__row">
               <Label className="settings-card-tab__label ">Company Name</Label>
               <Input

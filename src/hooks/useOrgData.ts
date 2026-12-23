@@ -49,8 +49,9 @@ export const orgQueryKeys = {
 }
 
 export function useOrgData(siteIdFilter?: string) {
-  const { apiFetch } = useOrgApi()
-  const { isAuthenticated, isLoading: isAuthLoading, activeOrgId } = useAuth()
+  const { user, organization, isAuthenticated, isLoading: isAuthLoading } = useAuth()
+  const activeOrgId = user?.auth0_org_id ?? organization?.auth0_org_id ?? null
+  const { fetchJson } = useOrgApi({ orgId: activeOrgId })
   const queryClient = useQueryClient()
 
   const canFetch = isAuthenticated && !isAuthLoading && Boolean(activeOrgId)
@@ -65,10 +66,9 @@ export function useOrgData(siteIdFilter?: string) {
       if (siteIdFilter) params.set('siteId', siteIdFilter)
       const query = params.toString() ? `?${params.toString()}` : ''
 
-      const data = await apiFetch<AttendanceRecord[]>(`/attendance${query}`, {
+      const data = await fetchJson<AttendanceRecord[]>(`/api/attendance${query}`, {
         method: 'GET',
         signal,
-        onUnauthorized: 'throw',
       })
       return data ?? []
     },
@@ -81,10 +81,9 @@ export function useOrgData(siteIdFilter?: string) {
     enabled: canFetch,
     queryFn: async ({ signal }) => {
       const query = activeOrgId ? `?orgId=${encodeURIComponent(activeOrgId)}` : ''
-      const data = await apiFetch<Site[]>(`/sites${query}`, {
+      const data = await fetchJson<Site[]>(`/api/sites${query}`, {
         method: 'GET',
         signal,
-        onUnauthorized: 'throw',
       })
       return data ?? []
     },
@@ -97,10 +96,9 @@ export function useOrgData(siteIdFilter?: string) {
     enabled: canFetch,
     queryFn: async ({ signal }) => {
       const query = activeOrgId ? `?orgId=${encodeURIComponent(activeOrgId)}` : ''
-      const data = await apiFetch<OrgMember[]>(`/members${query}`, {
+      const data = await fetchJson<OrgMember[]>(`/api/org-members${query}`, {
         method: 'GET',
         signal,
-        onUnauthorized: 'throw',
       })
       return data ?? []
     },
@@ -110,8 +108,9 @@ export function useOrgData(siteIdFilter?: string) {
   // Mutations with tenant-scoped invalidation
   const clockInMutation = useMutation({
     mutationFn: async (input: ClockInInput) =>
-      apiFetch<AttendanceRecord>('/attendance/clock-in', {
+      fetchJson<AttendanceRecord>('/api/attendance/clock-in', {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           orgId: activeOrgId,
           siteId: input.siteId,
@@ -125,13 +124,17 @@ export function useOrgData(siteIdFilter?: string) {
 
   const clockOutMutation = useMutation({
     mutationFn: async (input: ClockOutInput) =>
-      apiFetch<AttendanceRecord>(`/attendance/${encodeURIComponent(input.recordId)}/clock-out`, {
-        method: 'POST',
-        body: JSON.stringify({
-          orgId: activeOrgId,
-          notes: input.notes,
-        }),
-      }),
+      fetchJson<AttendanceRecord>(
+        `/api/attendance/${encodeURIComponent(input.recordId)}/clock-out`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            orgId: activeOrgId,
+            notes: input.notes,
+          }),
+        }
+      ),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: orgQueryKeys.all(activeOrgId) })
     },
@@ -153,6 +156,10 @@ export function useOrgData(siteIdFilter?: string) {
       await queryClient.invalidateQueries({ queryKey: orgQueryKeys.all(activeOrgId) })
     },
   }
+}
+
+export function useAttendanceRecords(siteIdFilter?: string) {
+  return useOrgData(siteIdFilter).attendanceQuery
 }
 
 export default useOrgData

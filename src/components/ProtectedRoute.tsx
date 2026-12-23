@@ -20,7 +20,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
 }) => {
   const location = useLocation()
   const { isAuthenticated, isLoading } = useAuth()
-  const { hasMinRole } = useAuthRole()
+  const { role } = useAuthRole()
 
   if (isLoading) {
     return <DashboardLoader />
@@ -35,7 +35,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     return <Navigate to={ONBOARDING_PATH} replace />
   }
 
-  if (allowedRoles && allowedRoles.length > 0 && !hasMinRole) {
+  if (allowedRoles && allowedRoles.length > 0 && !role) {
     return <Navigate to={fallbackPath} replace />
   }
 

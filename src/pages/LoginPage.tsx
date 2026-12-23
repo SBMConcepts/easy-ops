@@ -41,58 +41,69 @@ export const LoginPage: React.FC = () => {
     const oauthError = searchParams.get('error_description') || searchParams.get('error')
     return oauthError ? decodeURIComponent(oauthError) : null
   })
-  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const redirectedRef = useRef(false)
-  const inFlightRef = useRef(false)
   const mountedRef = useRef(true)
 
   const returnTo = sanitizeReturnTo(searchParams.get('returnTo'))
+  const auth0OrgId = searchParams.get('organization') || undefined
+  const invitation = searchParams.get('invitation') || undefined
+  const connection = searchParams.get('connection') || undefined
 
   useEffect(() => {
     mountedRef.current = true
-
-    const resetSubmitting = () => {
-      inFlightRef.current = false
-      if (mountedRef.current) {
-        setIsSubmitting(false)
-      }
-    }
-
-    window.addEventListener('pageshow', resetSubmitting)
     return () => {
       mountedRef.current = false
-      window.removeEventListener('pageshow', resetSubmitting)
     }
   }, [])
 
   useEffect(() => {
-    if (isLoading || !isAuthenticated || redirectedRef.current) return
+    if (isLoading || redirectedRef.current) return
+
+    if (isAuthenticated) {
+      redirectedRef.current = true
+      navigate(returnTo, { replace: true })
+      return
+    }
+
+    // Do not auto-redirect in a loop if Auth0 sent back an explicit OAuth error
+    if (errorMessage) return
+
     redirectedRef.current = true
-    navigate(returnTo, { replace: true })
-  }, [isAuthenticated, isLoading, navigate, returnTo])
-
-  const handleLogin = async () => {
-    if (inFlightRef.current || isLoading) return
-
-    inFlightRef.current = true
-    setErrorMessage(null)
-    setIsSubmitting(true)
-
-    try {
-      await login({ returnTo })
-    } catch (err: unknown) {
-      inFlightRef.current = false
+    void login({ returnTo, auth0OrgId, invitation, connection }).catch((err: unknown) => {
+      redirectedRef.current = false
       if (!mountedRef.current) return
-
-      console.error('[LoginPage] Auth0 sign-in failed:', err)
-      setIsSubmitting(false)
+      console.error('[LoginPage] Auth0 sign-in redirect failed:', err)
       setErrorMessage(
         err instanceof Error && err.message.trim()
           ? err.message
           : 'Unable to start sign-in. Please try again.'
       )
-    }
+    })
+  }, [
+    auth0OrgId,
+    connection,
+    errorMessage,
+    invitation,
+    isAuthenticated,
+    isLoading,
+    login,
+    navigate,
+    returnTo,
+  ])
+
+  const handleRetry = () => {
+    redirectedRef.current = true
+    setErrorMessage(null)
+    void login({ returnTo, auth0OrgId, invitation, connection }).catch((err: unknown) => {
+      redirectedRef.current = false
+      if (!mountedRef.current) return
+      setErrorMessage(
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : 'Unable to start sign-in. Please try again.'
+      )
+    })
   }
 
   return (
@@ -100,35 +111,31 @@ export const LoginPage: React.FC = () => {
       <div className="login-content-column">
         <div className="login-card">
           <div className="login-card-content">
-            <div className="login-card-header">
-              <p className="login-selected-plan-name">EasyOps Workspace</p>
-              <h1 className="login-flow-title">Sign in to continue</h1>
-              <p className="login-card-description">
-                Use your Auth0 workspace account to manage sites, shifts, and attendance.
-              </p>
-            </div>
-
-            {errorMessage && (
-              <div role="alert" className="login-error">
-                {errorMessage}
+            {errorMessage ? (
+              <>
+                <div className="login-card-header">
+                  <h1 className="login-flow-title">Sign-in error</h1>
+                </div>
+                <div role="alert" className="login-error">
+                  {errorMessage}
+                </div>
+                <button type="button" onClick={handleRetry} className="login-button">
+                  Try again
+                </button>
+                <div className="login-hint">
+                  <a href={MARKETING_URL} className="login-link">
+                    Back to EasyOps home
+                  </a>
+                </div>
+              </>
+            ) : (
+              <div className="login-loading-state">
+                <p className="login-flow-title">Redirecting to Auth0…</p>
+                <p className="login-card-description">
+                  Please wait while we securely take you to sign in.
+                </p>
               </div>
             )}
-
-            <button
-              type="button"
-              onClick={handleLogin}
-              disabled={isLoading || isSubmitting}
-              className="login-button"
-            >
-              {isLoading || isSubmitting ? 'Redirecting to Auth0…' : 'Continue with Auth0'}
-            </button>
-
-            <div className="login-hint">
-              <a href={MARKETING_URL} className="login-link">
-                Back to EasyOps home
-              </a>
-              <p className="login-footer-text">Destination: {returnTo}</p>
-            </div>
           </div>
         </div>
       </div>

@@ -63,13 +63,14 @@ export const payrollKeys = {
 // ── Generate a payroll export (Express → Edge Function) ────────────────────
 /** Trigger a payroll export for a pay period and invalidate cached runs. */
 export function useGeneratePayroll() {
-  const { apiFetch } = useOrgApi()
+  const { fetchJson } = useOrgApi()
   const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: (input: GeneratePayrollInput) =>
-      apiFetch<PayrollExportResult>('payroll-export/generate', {
+      fetchJson<PayrollExportResult>('/api/payroll-export/generate', {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           period_start: input.periodStart,
           period_end: input.periodEnd,
@@ -85,14 +86,14 @@ export function useGeneratePayroll() {
 // ── Export audit history ──────────────────────────────────────────────
 /** Fetch the org's past payroll export runs. */
 export function usePayrollRuns(limit = 50) {
-  const { apiFetch } = useOrgApi()
+  const { fetchJson } = useOrgApi()
   const { user } = useAuth()
 
   return useQuery({
     queryKey: payrollKeys.runs(limit),
     queryFn: async () => {
-      const res = await apiFetch<{ runs?: PayrollExportRun[] }>(
-        `payroll-export/runs?limit=${limit}`
+      const res = await fetchJson<{ runs?: PayrollExportRun[] }>(
+        `/api/payroll-export/runs?limit=${limit}`
       )
       return res?.runs ?? []
     },

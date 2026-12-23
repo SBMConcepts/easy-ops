@@ -26,15 +26,20 @@ export default function SettingsAttendance() {
           </div>
         ) : (
           <div className="settings-activity-list ">
-            {myAttendance.map((r, i) => (
-              <div key={i} className="settings-activity-row ">
+            {myAttendance.map((r) => (
+              <div key={r.id} className="settings-activity-row ">
                 <div className="flex flex-col gap-1">
-                  <span className="settings-activity-row__date">{r.date}</span>
-                  <span className="settings-activity-row__method ">{r.method}</span>
+                  <span className="settings-activity-row__date">
+                    {new Date(r.clock_in).toLocaleDateString('en-ZA')}
+                  </span>
+                  <span className="settings-activity-row__method ">
+                    {r.site_name} · {r.status.replaceAll('_', ' ')}
+                  </span>
                 </div>
                 <div className="flex flex-col gap-1 items-end">
                   <span className="settings-activity-row__hours">
-                    {r.hours_worked}h{r.overtime ? ` +${r.overtime}h OT` : ''}
+                    {r.total_hours != null ? `${r.total_hours.toFixed(1)}h` : 'In progress'}
+                    {r.bcea_overtime_flag ? ' · OT Flag' : ''}
                   </span>
                 </div>
               </div>

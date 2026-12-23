@@ -40,7 +40,7 @@ export const ACTIVE_ROUTES: RouteMeta[] = [
     description: 'Transparent workforce management plans for growing businesses across Africa.',
   },
   {
-    path: '/contact',
+    path: '/contactus',
     title: 'Contact Us | EasyOps',
     description: 'We&apos;d love to hear from you',
   },

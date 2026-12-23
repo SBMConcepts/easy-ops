@@ -211,7 +211,7 @@ router.post(
     }
 
     const update: TablesUpdate<'org_members'> = {}
-    if (body.role !== undefined) update.role = body.role
+    if (body.role !== undefined && body.role !== 'viewer') update.role = body.role
     if (typeof body.full_name === 'string') update.full_name = body.full_name
     if (typeof body.first_name === 'string') update.first_name = body.first_name
     if (typeof body.last_name === 'string') update.last_name = body.last_name

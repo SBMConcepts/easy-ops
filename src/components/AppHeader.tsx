@@ -4,7 +4,6 @@ import { useAuth } from '../contexts/AuthContext'
 import { Badge } from './ui/badge'
 import { Avatar } from './ui/avatar'
 import { LogOut } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
 import '../styles/appshell.css'
 
 const roleBadgeColors: Record<string, string> = {
@@ -16,10 +15,9 @@ const roleBadgeColors: Record<string, string> = {
 
 const AppHeader = () => {
   const { user, logout } = useAuth()
-  const navigate = useNavigate()
 
   const handleLogout = () => {
-    logout() // Auth0 logout handles the redirect automatically
+    void logout() // Auth0 logout handles the redirect automatically
   }
 
   return (
@@ -32,13 +30,11 @@ const AppHeader = () => {
           <Badge className={roleBadgeColors[user.role]}>{user.role}</Badge>
           <div className="app-header-user">
             <Avatar
-              src={user?.avatar_url}
-              name={user?.full_name}
+              src={user.picture}
+              name={user.name || user.email}
               className="h-7 w-7 text-[0.65rem]"
             />
-            <span className="app-header-username">
-              {user?.first_name} {user?.last_name}
-            </span>
+            <span className="app-header-username">{user.name || user.email}</span>
           </div>
           <button onClick={handleLogout} className="app-header-logout" title="Sign out">
             <LogOut className="h-4 w-4" />

@@ -65,7 +65,8 @@ export interface OrganizationDetails {
 }
 
 interface SessionApiResponse {
-  isAuthenticated: boolean
+  isAuthenticated?: boolean
+  authenticated?: boolean
   user?: UserProfile
   organization?: OrganizationDetails
 }
@@ -146,7 +147,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const data = (await response.json()) as SessionApiResponse
       if (!mountedRef.current) return
 
-      if (data.isAuthenticated && data.user) {
+      if ((data.isAuthenticated ?? data.authenticated) && data.user) {
         setIsAuthenticated(true)
         setUser(data.user)
         setOrganization(data.organization ?? null)
@@ -193,7 +194,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       params.set('connection', options.connection.trim())
     }
 
-    window.location.assign(`/login?${params.toString()}`)
+    window.location.assign(`/api/login?${params.toString()}`)
   }, [])
 
   const logout = useCallback(async (options?: { returnTo?: string }) => {
@@ -201,7 +202,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setIsAuthenticated(false)
     setUser(null)
     setOrganization(null)
-    window.location.assign(`/logout?returnTo=${encodeURIComponent(safeReturnTo)}`)
+    window.location.assign(`/auth/logout?returnTo=${encodeURIComponent(safeReturnTo)}`)
   }, [])
 
   const value = useMemo<AuthContextType>(

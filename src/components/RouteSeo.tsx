@@ -28,11 +28,11 @@ const RouteSeo = () => {
 
   useEffect(() => {
     const seo = resolveSeo(pathname)
-    const url = `${SITE_URL}${seo.canonical ?? seo.path}`
+    const url = `${SITE_URL}${seo.path ?? seo.path}`
 
     document.title = seo.title
     upsertMeta('name', 'description', seo.description)
-    upsertMeta('name', 'robots', seo.index === false ? 'noindex, nofollow' : 'index, follow')
+    upsertMeta('name', 'robots', seo.noindex === false ? 'noindex, nofollow' : 'index, follow')
     upsertCanonical(url)
     upsertMeta('property', 'og:title', seo.title)
     upsertMeta('property', 'og:description', seo.description)

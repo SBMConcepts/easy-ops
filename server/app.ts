@@ -24,6 +24,7 @@ import invitationsRouter from './routes/invitations.js'
 import billingRouter from './routes/billing.js'
 import attendanceRouter from './routes/org-attendance.js'
 import sitesRouter from './routes/org-sites.js'
+import membersRouter from './routes/org-members.js'
 import departmentsRouter from './routes/org-departments.js'
 import rolesRouter from './routes/org-roles.js'
 import rosterShiftsRouter from './routes/org-roster-shifts.js'
@@ -180,8 +181,8 @@ app.get('/api/health', (_req: Request, res: Response) => {
   })
 })
 
-// Organization Public Lookup & Slugs
-app.use('/api/org-lookup', orgLookupRouter)
+// Organization Public Lookup & Slugs (router defines /api/org-lookup)
+app.use(orgLookupRouter)
 
 // Public Demo & Sales Lead Requests
 app.post('/api/demo-request', (req: Request, res: Response) => {
@@ -231,8 +232,9 @@ app.use('/api/billing/webhooks/paystack', paystackWebhookRouter)
 // -----------------------------------------------------------------------------
 // 5. Authenticated Session Tier Routes (with /api/auth/* aliases)
 // -----------------------------------------------------------------------------
-app.use('/api/session', requireAuth, sessionRouter)
-app.use('/api/auth/session', requireAuth, sessionRouter)
+// Session probe handles unauthenticated visitors cleanly (returns 200 { isAuthenticated: false })
+app.use('/api/session', sessionRouter)
+app.use('/api/auth/session', sessionRouter)
 app.use('/api/userinfo', requireAuth, userinfoRouter)
 app.use('/api/supabase-token', requireAuth, supabaseTokenRouter)
 app.use('/api/auth/supabase-token', requireAuth, supabaseTokenRouter)
@@ -243,24 +245,28 @@ app.use('/api/auth/supabase-token', requireAuth, supabaseTokenRouter)
 const operationalRouter = express.Router()
 operationalRouter.use(requireAuth, requireOrg, requireOperationalAccess)
 
+// Routers with relative paths (mounted under /api/*)
 operationalRouter.use('/onboarding', onboardingRouter)
-operationalRouter.use('/organizations', organizationsRouter)
 operationalRouter.use('/invitations', requireRole(['owner', 'admin']), invitationsRouter)
 operationalRouter.use('/billing', billingRouter)
 operationalRouter.use('/attendance', attendanceRouter)
 operationalRouter.use('/sites', sitesRouter)
-operationalRouter.use('/departments', departmentsRouter)
-operationalRouter.use('/roles', rolesRouter)
-operationalRouter.use('/roster-shifts', rosterShiftsRouter)
-operationalRouter.use('/shifts', shiftsRouter)
-operationalRouter.use('/leave', leaveRouter)
-operationalRouter.use('/compliance', complianceRouter)
-operationalRouter.use('/labour-forecasting', labourForecastingRouter)
-operationalRouter.use('/payroll-export', payrollExportRouter)
-operationalRouter.use('/safety', safetyRouter)
-operationalRouter.use('/support', supportRouter)
 
 app.use('/api', operationalRouter)
+
+// Routers that define full /api/* paths internally (avoid double-prefixing)
+app.use(organizationsRouter)
+app.use(membersRouter)
+app.use(departmentsRouter)
+app.use(rolesRouter)
+app.use(rosterShiftsRouter)
+app.use(shiftsRouter)
+app.use(leaveRouter)
+app.use(complianceRouter)
+app.use(labourForecastingRouter)
+app.use(payrollExportRouter)
+app.use(safetyRouter)
+app.use(supportRouter)
 
 // -----------------------------------------------------------------------------
 // 7. Static Asset Serving & SPA Fallback

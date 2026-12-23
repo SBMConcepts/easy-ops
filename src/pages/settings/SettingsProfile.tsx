@@ -46,9 +46,9 @@ type ProfileFormData = z.infer<typeof profileSchema>
 
 /** Settings tab for editing the current user's profile, contact/identity details, avatar, and viewing leave balances. */
 export default function SettingsProfile() {
-  const { user, refreshUser } = useAuth()
+  const { user, refreshSession } = useAuth()
   const { profile } = useCurrentUser()
-  const { apiFetch } = useOrgApi()
+  const { apiFetch, fetchJson } = useOrgApi()
   const queryClient = useQueryClient()
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -83,13 +83,14 @@ export default function SettingsProfile() {
 
   const saveProfile = useMutation({
     mutationFn: async (data: ProfileFormData) => {
-      return apiFetch('userinfo', {
+      return apiFetch('/api/userinfo', {
         method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data),
       })
     },
     onSuccess: async () => {
-      await refreshUser()
+      await refreshSession()
       queryClient.invalidateQueries({ queryKey: currentUserKeys.profile(user?.id) })
       toast.success('Profile updated successfully')
       setErrors({})
@@ -103,13 +104,13 @@ export default function SettingsProfile() {
     mutationFn: async (file: File) => {
       const formData = new FormData()
       formData.append('avatar', file)
-      return apiFetch<{ avatar_url: string }>('userinfo/avatar', {
+      return fetchJson<{ avatar_url: string }>('/api/userinfo/avatar', {
         method: 'POST',
         body: formData,
       })
     },
     onSuccess: async () => {
-      await refreshUser()
+      await refreshSession()
       queryClient.invalidateQueries({ queryKey: currentUserKeys.profile(user?.id) })
       toast.success('Profile photo updated')
     },
@@ -120,10 +121,10 @@ export default function SettingsProfile() {
 
   const removeAvatar = useMutation({
     mutationFn: async () => {
-      return apiFetch('userinfo/avatar', { method: 'DELETE' })
+      return apiFetch('/api/userinfo/avatar', { method: 'DELETE' })
     },
     onSuccess: async () => {
-      await refreshUser()
+      await refreshSession()
       queryClient.invalidateQueries({ queryKey: currentUserKeys.profile(user?.id) })
       toast.success('Profile photo removed')
     },
@@ -171,8 +172,8 @@ export default function SettingsProfile() {
       <div className="settings-card-tab__content">
         <div className="settings-card-tab__avatar-row">
           <Avatar
-            src={profile?.avatar_url ?? user?.avatar_url}
-            name={profile?.full_name ?? user?.full_name}
+            src={profile?.avatar_url ?? user?.picture}
+            name={profile?.full_name ?? user?.name}
             className="h-16 w-16 text-lg"
           />
           <div className="settings-card-tab__avatar-actions">
@@ -196,7 +197,7 @@ export default function SettingsProfile() {
               )}
               Upload photo
             </button>
-            {(profile?.avatar_url ?? user?.avatar_url) && (
+            {(profile?.avatar_url ?? user?.picture) && (
               <button
                 type="button"
                 className="settings-card-tab__remove-btn"
@@ -324,7 +325,11 @@ export default function SettingsProfile() {
             </div>
           </div>
           <div className="settings-card-tab__footer">
-            <button type="submit" className="settings-card-tab__save-btn" disabled={saveProfile.isPending}>
+            <button
+              type="submit"
+              className="settings-card-tab__save-btn"
+              disabled={saveProfile.isPending}
+            >
               {saveProfile.isPending ? (
                 <Loader2 className=" h-4 w-4 animate-spin" />
               ) : (

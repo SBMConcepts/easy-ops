@@ -44,7 +44,7 @@ interface Props {
 
 /** Dialog for inviting a new employee by email, role, department, and site. */
 export const InviteEmployeeDialog = ({ onInvited }: Props) => {
-  const { apiFetch } = useOrgApi() // Leverage your new secure API bridge
+  const { fetchJson } = useOrgApi()
   const queryClient = useQueryClient()
 
   const [open, setOpen] = useState(false)
@@ -63,12 +63,12 @@ export const InviteEmployeeDialog = ({ onInvited }: Props) => {
   // (the backend expects departmentId/siteId, not free-text names).
   const { data: sites } = useQuery({
     queryKey: ['sites'],
-    queryFn: () => apiFetch<NamedRow[]>('org-sites'),
+    queryFn: () => fetchJson<NamedRow[]>('/api/sites'),
     enabled: open,
   })
   const { data: departments } = useQuery({
     queryKey: ['departments'],
-    queryFn: () => apiFetch<NamedRow[]>('org-departments'),
+    queryFn: () => fetchJson<NamedRow[]>('/api/org-departments'),
     enabled: open,
   })
 
@@ -99,8 +99,9 @@ export const InviteEmployeeDialog = ({ onInvited }: Props) => {
 
     setLoading(true)
     try {
-      const result = await apiFetch<InviteResponse>('invitations', {
+      const result = await fetchJson<InviteResponse>('/api/invitations', {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: inviteVia === 'email' ? email.trim() : undefined,
           phone_number: inviteVia === 'phone' ? phoneNumber.trim() : undefined,

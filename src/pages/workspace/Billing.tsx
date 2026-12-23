@@ -1,5 +1,4 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useAuth } from '../../contexts/AuthContext'
 import { useOrgApi } from '../../hooks/useOrgApi'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
@@ -10,8 +9,7 @@ import '../../styles/settings.css'
 
 /** Workspace settings page for viewing the current plan and opening the billing portal. */
 export default function WorkspaceBilling() {
-  const { organization } = useAuth()
-  const { apiFetch } = useOrgApi()
+  const { apiFetch, fetchJson } = useOrgApi()
   const queryClient = useQueryClient()
   const [searchParams] = useSearchParams()
   const verifiedReference = useRef<string | null>(null)
@@ -19,7 +17,7 @@ export default function WorkspaceBilling() {
   const billing = useQuery({
     queryKey: ['billing-summary'],
     queryFn: () =>
-      apiFetch<{
+      fetchJson<{
         plan: string
         billingState: string
         trialEndsAt: string | null
@@ -27,12 +25,12 @@ export default function WorkspaceBilling() {
         operationalAccess: boolean
         canStartCheckout: boolean
         canManagePayment: boolean
-      }>('billing/summary'),
+      }>('/api/billing/summary'),
   })
 
   const startCheckout = useMutation({
     mutationFn: async () => {
-      const res = await apiFetch<{ authorizationUrl: string }>('billing/checkout', {
+      const res = await fetchJson<{ authorizationUrl: string }>('/api/billing/checkout', {
         method: 'POST',
       })
       return res?.authorizationUrl ?? null
@@ -50,7 +48,7 @@ export default function WorkspaceBilling() {
   })
 
   const managePayment = useMutation({
-    mutationFn: () => apiFetch<{ url: string }>('billing/manage-payment', { method: 'POST' }),
+    mutationFn: () => fetchJson<{ url: string }>('/api/billing/manage-payment', { method: 'POST' }),
     onSuccess: (data) => {
       if (data?.url) {
         window.location.href = data.url
@@ -63,7 +61,11 @@ export default function WorkspaceBilling() {
 
   const verifyCheckout = useMutation({
     mutationFn: (reference: string) =>
-      apiFetch('billing/verify-checkout', { method: 'POST', body: JSON.stringify({ reference }) }),
+      apiFetch('/api/billing/verify-checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reference }),
+      }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['billing-summary'] })
       toast.success('Payment method confirmed. Your trial is active.')
@@ -82,9 +84,8 @@ export default function WorkspaceBilling() {
   }, [searchParams, mutateVerify])
 
   // Format plan name gracefully
-  const planName = organization?.plan
-    ? organization.plan.charAt(0).toUpperCase() + organization.plan.slice(1)
-    : 'Trial'
+  const rawPlan = billing.data?.plan
+  const planName = rawPlan ? rawPlan.charAt(0).toUpperCase() + rawPlan.slice(1) : 'Trial'
   const state = billing.data?.billingState ?? 'Loading'
 
   return (

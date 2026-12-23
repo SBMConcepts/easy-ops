@@ -58,8 +58,8 @@ const complianceKeys = {
 
 /** Admin form for editing the org's BCEA compliance thresholds (overtime/ordinary-hours caps, lookback window). */
 export const ComplianceSettings = () => {
-  const { hasMinRole } = useAuthRole()
-  const { apiFetch } = useOrgApi()
+  const { isAdmin } = useAuthRole()
+  const { fetchJson } = useOrgApi()
   const queryClient = useQueryClient()
 
   const {
@@ -73,11 +73,11 @@ export const ComplianceSettings = () => {
   })
 
   // Role Gate Check: Ensure only admins or owners can view or modify compliance thresholds
-  const canManageCompliance = hasMinRole('admin')
+  const canManageCompliance = isAdmin
 
   const { data: config, isLoading: isLoadingSettings } = useQuery<ComplianceFormValues | null>({
     queryKey: complianceKeys.config,
-    queryFn: () => apiFetch<ComplianceFormValues>('compliance/config'),
+    queryFn: () => fetchJson<ComplianceFormValues>('/api/compliance/config'),
     enabled: canManageCompliance,
   })
 
@@ -96,8 +96,9 @@ export const ComplianceSettings = () => {
 
   const saveConfig = useMutation<ComplianceFormValues | null, Error, ComplianceFormValues>({
     mutationFn: (values: ComplianceFormValues) =>
-      apiFetch<ComplianceFormValues>('compliance/config', {
+      fetchJson<ComplianceFormValues>('/api/compliance/config', {
         method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(values),
       }),
     onSuccess: (saved, submittedValues) => {

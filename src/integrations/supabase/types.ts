@@ -1597,11 +1597,7 @@ export type Database = {
           status: string
           updated_at: string
         },
-        | 'auth0_org_id'
-        | 'auth0_user_id'
-        | 'driver_license_number'
-        | 'prdp_expiry'
-        | 'prdp_number'
+        'auth0_org_id' | 'auth0_user_id' | 'driver_license_number' | 'prdp_expiry' | 'prdp_number'
       >
       vehicle_inspections: SchoolOpsTable<
         {

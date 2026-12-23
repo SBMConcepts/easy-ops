@@ -26,23 +26,24 @@ export type ApproveAndInviteBody = {
 
 /** Client for the (currently unimplemented) access-request review workflow. */
 export function useAccessRequestApi() {
-  const { apiFetch } = useOrgApi()
+  const { fetchJson } = useOrgApi()
 
   const listRequests = useCallback(async (): Promise<AccessRequestRow[]> => {
-    const data = await apiFetch<{ requests?: AccessRequestRow[] }>('access-requests', {
+    const data = await fetchJson<{ requests?: AccessRequestRow[] }>('/api/access-requests', {
       method: 'GET',
     })
     return data?.requests ?? []
-  }, [apiFetch])
+  }, [fetchJson])
 
   const approveAndInvite = useCallback(
     async (body: ApproveAndInviteBody) => {
-      return apiFetch<{ success: true }>('access-requests/approve-and-invite', {
+      return fetchJson<{ success: true }>('/api/access-requests/approve-and-invite', {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       })
     },
-    [apiFetch]
+    [fetchJson]
   )
 
   return { listRequests, approveAndInvite }

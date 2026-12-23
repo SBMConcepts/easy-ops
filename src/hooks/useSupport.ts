@@ -73,7 +73,7 @@ export const supportKeys = {
 // ── Ticket list ─────────────────────────────────────────────────────────────
 /** Fetch the org's support tickets, optionally filtered by status. */
 export function useSupportTickets(status?: TicketStatus | 'all') {
-  const { apiFetch } = useOrgApi()
+  const { fetchJson } = useOrgApi()
   const { user } = useAuth()
   const effective = !status || status === 'all' ? undefined : status
 
@@ -81,7 +81,9 @@ export function useSupportTickets(status?: TicketStatus | 'all') {
     queryKey: supportKeys.tickets(effective),
     queryFn: async () => {
       const qs = effective ? `?status=${effective}` : ''
-      const res = await apiFetch<{ tickets?: SupportTicketListItem[] }>(`support/tickets${qs}`)
+      const res = await fetchJson<{ tickets?: SupportTicketListItem[] }>(
+        `/api/support/tickets${qs}`
+      )
       return res?.tickets ?? []
     },
     enabled: !!user,
@@ -92,11 +94,11 @@ export function useSupportTickets(status?: TicketStatus | 'all') {
 // ── Ticket detail (thread) ──────────────────────────────────────────────────
 /** Fetch a single ticket with its full message thread. */
 export function useSupportTicket(ticketId: string | null) {
-  const { apiFetch } = useOrgApi()
+  const { fetchJson } = useOrgApi()
 
   return useQuery({
     queryKey: supportKeys.ticket(ticketId ?? ''),
-    queryFn: () => apiFetch<TicketDetail>(`support/tickets/${ticketId}`),
+    queryFn: () => fetchJson<TicketDetail>(`/api/support/tickets/${ticketId}`),
     enabled: !!ticketId,
     staleTime: 1000 * 15,
   })
@@ -105,13 +107,14 @@ export function useSupportTicket(ticketId: string | null) {
 // ── Create a ticket ─────────────────────────────────────────────────────────
 /** Open a new support ticket. */
 export function useCreateTicket() {
-  const { apiFetch } = useOrgApi()
+  const { fetchJson } = useOrgApi()
   const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: (input: CreateTicketInput) =>
-      apiFetch<{ ticket: SupportTicket }>('support/tickets', {
+      fetchJson<{ ticket: SupportTicket }>('/api/support/tickets', {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           subject: input.subject,
           description: input.description ?? null,
@@ -128,13 +131,14 @@ export function useCreateTicket() {
 // ── Post a reply ────────────────────────────────────────────────────────────
 /** Post a reply to a ticket thread. */
 export function usePostReply() {
-  const { apiFetch } = useOrgApi()
+  const { fetchJson } = useOrgApi()
   const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: (input: PostReplyInput) =>
-      apiFetch<{ message: SupportMessage }>(`support/tickets/${input.ticketId}/messages`, {
+      fetchJson<{ message: SupportMessage }>(`/api/support/tickets/${input.ticketId}/messages`, {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ body: input.body, is_internal: input.isInternal ?? false }),
       }),
     onSuccess: (_data, input) => {
@@ -147,13 +151,14 @@ export function usePostReply() {
 // ── Update a ticket (status / priority / assignment) ─────────────────────────
 /** Update a ticket's status, priority, and/or assignee. */
 export function useUpdateTicket() {
-  const { apiFetch } = useOrgApi()
+  const { fetchJson } = useOrgApi()
   const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: (input: UpdateTicketInput) =>
-      apiFetch<{ ticket: SupportTicket }>(`support/tickets/${input.ticketId}`, {
+      fetchJson<{ ticket: SupportTicket }>(`/api/support/tickets/${input.ticketId}`, {
         method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...(input.status !== undefined ? { status: input.status } : {}),
           ...(input.priority !== undefined ? { priority: input.priority } : {}),
@@ -170,12 +175,12 @@ export function useUpdateTicket() {
 // ── CSM contact ─────────────────────────────────────────────────────────────
 /** Fetch the org's assigned CSM contact, if any. */
 export function useCsmContact(enabled: boolean) {
-  const { apiFetch } = useOrgApi()
+  const { fetchJson } = useOrgApi()
 
   return useQuery({
     queryKey: supportKeys.csm(),
     queryFn: async () => {
-      const res = await apiFetch<{ csm?: CsmContact | null }>('support/csm')
+      const res = await fetchJson<{ csm?: CsmContact | null }>('/api/support/csm')
       return res?.csm ?? null
     },
     enabled,
@@ -185,13 +190,14 @@ export function useCsmContact(enabled: boolean) {
 
 /** Create or update the org's CSM contact. */
 export function useUpsertCsm() {
-  const { apiFetch } = useOrgApi()
+  const { fetchJson } = useOrgApi()
   const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: (input: UpsertCsmInput) =>
-      apiFetch<{ csm: CsmContact }>('support/csm', {
+      fetchJson<{ csm: CsmContact }>('/api/support/csm', {
         method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
       }),
     onSuccess: () => {

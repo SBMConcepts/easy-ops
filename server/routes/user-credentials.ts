@@ -19,7 +19,7 @@ router.get('/api/user-credentials/me', requireAuth, async (req: AuthedRequest, r
   const { data, error } = await supabaseAdmin
     .from('user_credentials')
     .select(SAFE_COLUMNS)
-    .eq('auth0_user_id', req.auth!.sub)
+    .eq('auth0_user_id', req.auth!.sub!)
     .maybeSingle()
   if (error) {
     res.status(500).json({ error: error.message })

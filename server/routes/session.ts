@@ -12,7 +12,7 @@ const CLAIM_NS = (
 
 router.get('/', (req: Request, res: Response) => {
   if (!req.oidc || !req.oidc.isAuthenticated() || !req.user) {
-    return res.status(200).json({ authenticated: false })
+    return res.status(200).json({ authenticated: false, isAuthenticated: false })
   }
 
   const oidcUser = req.oidc.user as Record<string, unknown> | undefined
@@ -27,6 +27,7 @@ router.get('/', (req: Request, res: Response) => {
 
   return res.status(200).json({
     authenticated: true,
+    isAuthenticated: true,
     user: req.user,
     organization: {
       id: req.user.auth0_org_id,

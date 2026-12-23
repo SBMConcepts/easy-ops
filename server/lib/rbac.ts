@@ -18,9 +18,14 @@ export type ExtendedPermission =
   | 'read:org_departments'
   | 'write:org_departments'
   | 'delete:org_departments'
+  | 'read:org_members'
+  | 'write:org_members'
+  | 'delete:org_members'
   | 'read:org_leave'
   | 'write:org_leave'
   | 'read:org_attendance'
+  | 'write:org_attendance'
+  | 'read:subscriptions'
   | 'read:org_roles'
   | 'write:org_roles'
   | 'delete:org_roles'
@@ -74,9 +79,14 @@ export const ROLE_PERMISSIONS: Record<OrgRole, readonly Permission[]> = {
     'read:org_departments',
     'write:org_departments',
     'delete:org_departments',
+    'read:org_members',
+    'write:org_members',
+    'delete:org_members',
     'read:org_leave',
     'write:org_leave',
     'read:org_attendance',
+    'write:org_attendance',
+    'read:subscriptions',
     'read:org_roles',
     'write:org_roles',
     'delete:org_roles',
@@ -117,9 +127,13 @@ export const ROLE_PERMISSIONS: Record<OrgRole, readonly Permission[]> = {
     'manage:sites',
     'read:org_departments',
     'write:org_departments',
+    'read:org_members',
+    'write:org_members',
     'read:org_leave',
     'write:org_leave',
     'read:org_attendance',
+    'write:org_attendance',
+    'read:subscriptions',
     'read:org_roles',
     'write:org_roles',
     'read:org_roster_shifts',
@@ -154,8 +168,10 @@ export const ROLE_PERMISSIONS: Record<OrgRole, readonly Permission[]> = {
     'write:leave',
     'read:compliance',
     'read:org_departments',
+    'read:org_members',
     'read:org_leave',
     'read:org_attendance',
+    'write:org_attendance',
     'read:org_roles',
     'read:org_roster_shifts',
     'write:org_roster_shifts',

@@ -1,6 +1,6 @@
 import { useAttendanceRecords } from '../../hooks/useOrgData'
 import { UsersRound } from 'lucide-react'
-import { DashboardLoader, AttendanceRow, formatAttendanceRowProps } from './DashboardLoader'
+import { DashboardLoader } from './DashboardLoader'
 import '../../styles/dashboard.css'
 
 const SupervisorDashboard = () => {
@@ -31,7 +31,21 @@ const SupervisorDashboard = () => {
         <div className="dashboard-card__content">
           <div className="dashboard-list">
             {records.map((rec) => (
-              <AttendanceRow key={rec.id} {...formatAttendanceRowProps(rec)} />
+              <div key={rec.id} className="dashboard-list__row">
+                <div>
+                  <p className="font-medium">{rec.user_name}</p>
+                  <p className="text-xs text-muted-foreground">{rec.site_name}</p>
+                </div>
+                <div className="text-right">
+                  <span className="text-xs capitalize">{rec.status.replaceAll('_', ' ')}</span>
+                  <p className="text-xs text-muted-foreground">
+                    {new Date(rec.clock_in).toLocaleString('en-ZA', {
+                      dateStyle: 'short',
+                      timeStyle: 'short',
+                    })}
+                  </p>
+                </div>
+              </div>
             ))}
             {records.length === 0 && !isError && (
               <p className="dashboard-list__empty">No team records verified today.</p>
