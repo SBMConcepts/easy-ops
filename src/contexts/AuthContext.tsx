@@ -104,16 +104,12 @@ interface AuthContextType {
   login: (options?: {
     auth0OrgId?: string
     invitation?: string
-    connection?: 'google-oauth2' | 'sms'
+    connection?: string
     returnTo?: string
   }) => Promise<void>
   logout: () => void
   refreshUser: () => Promise<void>
 }
-
-const APP_URL = (import.meta.env.VITE_APP_URL || 'https://app.easyops.co.za')
-  .trim()
-  .replace(/\/+$/, '')
 
 const AuthContext = createContext<AuthContextType>({
   user: null,
@@ -125,18 +121,32 @@ const AuthContext = createContext<AuthContextType>({
   refreshUser: async () => {},
 })
 
+const APP_HOST = (import.meta.env.VITE_APP_HOST || 'app.easyops.co.za').trim()
+const APP_URL = (import.meta.env.VITE_APP_URL || `https://${APP_HOST}`).trim().replace(/\/+$/, '')
+
+function isAppHost(): boolean {
+  if (typeof window === 'undefined') return true
+  const { hostname } = window.location
+  return (
+    hostname === APP_HOST ||
+    hostname === 'localhost' ||
+    hostname === '127.0.0.1' ||
+    hostname.endsWith('.vercel.app')
+  )
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { fetchJson } = useOrgApi()
 
   const [user, setUser] = useState<AuthUser | null>(null)
   const [organization, setOrganization] = useState<AuthOrganization | null>(null)
   const [isLoading, setIsLoading] = useState<boolean>(true)
-  const [status, setStatus] = useState<'loading' | 'authed' | 'anon'>('loading')
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false)
 
   const clearAuthState = useCallback(() => {
     setUser(null)
     setOrganization(null)
-    setStatus('anon')
+    setIsAuthenticated(false)
     setIsLoading(false)
   }, [])
 
@@ -181,26 +191,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         permissions: profile.permissions ?? [],
       })
 
-      const slug = profile.org_name
-        ? profile.org_name.trim().toLowerCase().replace(/\s+/g, '-')
-        : null
-
       setOrganization({
         id: profile.auth0_org_id,
-        name: profile.org_name || 'EasyOps Workspace',
         auth0_org_id: profile.auth0_org_id,
+        name: profile.org_name || 'EasyOps Workspace',
+        slug: profile.org_name ? profile.org_name.trim().toLowerCase().replace(/\s+/g, '-') : null,
         status: profile.org_status || 'active',
         plan: profile.plan ?? 'enterprise',
         logo_url: profile.org_logo || '',
         country: profile.org_country || 'ZA',
         industry: profile.org_industry || '',
-        slug,
         metadata: {},
       })
 
       return true
     } catch (err) {
-      console.warn('[AuthContext] Failed to load user profile from /api/userinfo:', err)
+      console.warn('[AuthContext] Profile load failed:', err)
       return false
     }
   }, [fetchJson])
@@ -210,13 +216,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const ok = await loadProfile()
       if (ok) {
-        setStatus('authed')
+        setIsAuthenticated(true)
       } else {
         clearAuthState()
       }
-    } catch (err) {
-      console.error('[AuthContext] Error during profile refresh:', err)
-      clearAuthState()
     } finally {
       setIsLoading(false)
     }
@@ -225,19 +228,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     let cancelled = false
 
-    const boot = async () => {
+    const bootSession = async () => {
+      if (!isAppHost()) {
+        if (!cancelled) clearAuthState()
+        return
+      }
+
       setIsLoading(true)
+
       try {
         const sessionRes = await fetchJson<SessionStatusResponse>('/session')
         if (cancelled) return
 
         if (!sessionRes || sessionRes.authenticated === false) {
-          if (!cancelled) clearAuthState()
+          clearAuthState()
           return
         }
       } catch (err) {
         if (!cancelled) {
-          console.warn('[AuthContext] Session inspection returned unauthenticated state:', err)
+          console.warn('[AuthContext] Session check unauthenticated on app host:', err)
           clearAuthState()
         }
         return
@@ -247,23 +256,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const ok = await loadProfile()
         if (cancelled) return
         if (ok) {
-          setStatus('authed')
+          setIsAuthenticated(true)
         } else {
           clearAuthState()
         }
-      } catch (err) {
-        if (!cancelled) {
-          console.error('[AuthContext] Error hydrating profile during boot:', err)
-          clearAuthState()
-        }
+      } catch {
+        if (!cancelled) clearAuthState()
       } finally {
-        if (!cancelled) {
-          setIsLoading(false)
-        }
+        if (!cancelled) setIsLoading(false)
       }
     }
 
-    void boot()
+    void bootSession()
     return () => {
       cancelled = true
     }
@@ -273,7 +277,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     async (options?: {
       auth0OrgId?: string
       invitation?: string
-      connection?: 'google-oauth2' | 'sms'
+      connection?: string
       returnTo?: string
     }) => {
       const params = new URLSearchParams()
@@ -290,8 +294,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           : '/app'
 
       params.set('returnTo', safeReturnTo)
-      const qs = params.toString()
-      window.location.assign(`${APP_URL}/login${qs ? `?${qs}` : ''}`)
+      window.location.assign(`${APP_URL}/api/login?${params.toString()}`)
     },
     []
   )
@@ -305,13 +308,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     () => ({
       user,
       organization,
-      isAuthenticated: status === 'authed' && Boolean(user) && Boolean(organization),
+      isAuthenticated: isAuthenticated && Boolean(user) && Boolean(organization),
       isLoading,
       login,
       logout,
       refreshUser,
     }),
-    [user, organization, status, isLoading, login, logout, refreshUser]
+    [user, organization, isAuthenticated, isLoading, login, logout, refreshUser]
   )
 
   return <AuthContext.Provider value={contextValue}>{children}</AuthContext.Provider>
