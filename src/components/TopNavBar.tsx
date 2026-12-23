@@ -15,6 +15,8 @@ const NAV_ITEMS = [
 
 type NavId = 'home' | 'features' | 'how-it-works' | 'benefits' | 'pricing' | 'cta' | 'register'
 
+const APP_URL = (import.meta.env.VITE_APP_URL || 'https://app.easyops.co.za').replace(/\/+$/, '')
+const LOGIN_URL = `${APP_URL}/login`
 /** Marketing-site top navigation bar: scroll-spy section links, mobile drawer, and the demo-request modal trigger. */
 export default function TopNavBar() {
   const [activeItem, setActiveItem] = useState<NavId | null>(null)
@@ -162,7 +164,7 @@ export default function TopNavBar() {
             <button
               className="top-navbar-button"
               aria-label="Login"
-              onClick={() => navigate('/login')}
+              onClick={() => navigate(LOGIN_URL)}
             >
               <div className="top-navbar-button-text">Login</div>
             </button>
@@ -220,7 +222,7 @@ export default function TopNavBar() {
             aria-label="Login"
             onClick={() => {
               setDrawerOpen(false)
-              navigate('/login')
+              navigate(LOGIN_URL)
             }}
           >
             <span className="top-navbar-drawer-button-text">Login</span>

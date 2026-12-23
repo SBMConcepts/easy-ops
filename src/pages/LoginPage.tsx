@@ -6,7 +6,7 @@ import '../styles/loginpage.css'
 const MARKETING_URL = (import.meta.env.VITE_MARKETING_URL || 'https://easyops.co.za')
   .trim()
   .replace(/\/+$/, '')
-const DEFAULT_RETURN_TO = 'https://app.easyops.co.za/login'
+const DEFAULT_RETURN_TO = '/app'
 
 /**
  * Validates that returnTo is a safe same-origin relative path to prevent open redirects.
