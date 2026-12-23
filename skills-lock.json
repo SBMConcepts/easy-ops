@@ -1,35 +1,43 @@
 {
-  "version": 1,
   "skills": {
     "auth0-quickstart": {
-      "source": "auth0/agent-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "plugins/auth0/skills/auth0-quickstart/SKILL.md",
-      "computedHash": "fde383fc91a232bc41d951791e9622725e35fd7839e7b4596c1e0175340c5f86"
+      "source": "auth0/agent-skills",
+      "sourceType": "github"
     },
     "auth0-react": {
-      "source": "auth0/agent-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "plugins/auth0/skills/auth0-react/SKILL.md",
-      "computedHash": "f8454f7573cd014185854d4d71dcf73e96bead725bd17ea22e54c54dfe6e20b7"
+      "source": "auth0/agent-skills",
+      "sourceType": "github"
+    },
+    "gemini-api-dev": {
+      "commit": "f4f25e3c8b55af599231b0a00f97dfd56d031cb2",
+      "computedHash": "5bc1314f484d47bcce05c7ad47a2f77709756a2bf57a93c663842306d78be429",
+      "installMode": "copy",
+      "skillPath": "skills/gemini-api-dev/SKILL.md",
+      "source": "google-gemini/gemini-skills",
+      "sourceType": "github"
     },
     "supabase": {
-      "source": "supabase/agent-skills",
-      "sourceType": "github",
+      "computedHash": "61cbda84d3cffdfcca946b4e5525df372a4f24464e254b86f626c6c13cc225ba",
       "skillPath": "skills/supabase/SKILL.md",
-      "computedHash": "5e179217b674b2c9617e54b09578b1119a315c784c22a9f22d940926de082d87"
+      "source": "supabase/agent-skills",
+      "sourceType": "github"
     },
     "supabase-postgres-best-practices": {
-      "source": "supabase/agent-skills",
-      "sourceType": "github",
+      "computedHash": "d80d721fe81757792ecbd6b58ba38c78924052fb2faaa6143a188fce361d1267",
       "skillPath": "skills/supabase-postgres-best-practices/SKILL.md",
-      "computedHash": "8e41c7417894e6f394614ee7ca3ee5322b1e58d890255d441f42dea98732597f"
+      "source": "supabase/agent-skills",
+      "sourceType": "github"
     },
     "supabase-server": {
-      "source": "supabase/server",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/supabase-server/SKILL.md",
-      "computedHash": "72fecd2513a506927ef55e01a387ac5d48be6693edb0fc7052225151ee7b2f56"
+      "source": "supabase/server",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
