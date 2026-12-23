@@ -43,6 +43,28 @@ export const app = express()
 // -----------------------------------------------------------------------------
 // 1. Core Server Configuration & Security Headers
 // -----------------------------------------------------------------------------
+const DEFAULT_ORIGINS = [
+  'https://app.easyops.co.za',
+  'https://easyops.co.za',
+  'http://localhost:5173',
+  'http://localhost:8787',
+]
+
+const ENV_ORIGINS = (process.env.CORS_ALLOWED_ORIGINS || '')
+  .split(',')
+  .map((o) => o.trim().replace(/\/+$/, ''))
+  .filter(Boolean)
+
+const ALLOWED_ORIGINS = new Set([...DEFAULT_ORIGINS, ...ENV_ORIGINS])
+
+const APP_BASE_URL = (
+  process.env.APP_BASE_URL ||
+  process.env.BASE_URL ||
+  'https://app.easyops.co.za'
+)
+  .trim()
+  .replace(/\/+$/, '')
+
 app.disable('x-powered-by')
 app.disable('etag')
 
@@ -59,49 +81,29 @@ app.use((_req: Request, res: Response, next: NextFunction) => {
 })
 
 // -----------------------------------------------------------------------------
-// 2. Strict Origin CORS Policy
+// 2. Strict Origin CORS Policy (Single Authoritative Block)
 // -----------------------------------------------------------------------------
-const APP_BASE_URL = (
-  process.env.APP_BASE_URL ||
-  process.env.BASE_URL ||
-  'https://app.easyops.co.za'
-)
-  .trim()
-  .replace(/\/+$/, '')
+const corsOptions: cors.CorsOptions = {
+  origin: (requestOrigin, callback) => {
+    if (!requestOrigin) {
+      callback(null, true)
+      return
+    }
+    const normalizedOrigin = requestOrigin.trim().replace(/\/+$/, '')
+    if (ALLOWED_ORIGINS.has(normalizedOrigin)) {
+      callback(null, true)
+      return
+    }
+    callback(null, false)
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Org-Id', 'x-api-key', 'X-Requested-With'],
+  optionsSuccessStatus: 204,
+}
 
-const ALLOWED_ORIGINS = Array.from(
-  new Set(
-    [
-      APP_BASE_URL,
-      'http://localhost:5173',
-      'http://localhost:8787',
-      'http://localhost:3000',
-    ].filter(Boolean)
-  )
-)
-
-app.use(
-  cors({
-    origin: (requestOrigin, callback) => {
-      // Allow requests with no origin (such as server-to-server webhooks or mobile apps)
-      if (!requestOrigin) {
-        return callback(null, true)
-      }
-      const normalizedOrigin = requestOrigin.trim().replace(/\/+$/, '')
-      if (ALLOWED_ORIGINS.includes(normalizedOrigin)) {
-        return callback(null, true)
-      }
-      const err = new Error(
-        `CORS Policy Error: Origin '${requestOrigin}' is not permitted by app.easyops.co.za boundary.`
-      ) as Error & { statusCode?: number }
-      err.statusCode = 403
-      return callback(err)
-    },
-    credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key', 'X-Requested-With'],
-  })
-)
+app.use(cors(corsOptions))
+app.options('/{*splat}', cors(corsOptions))
 
 // Body Parsing Middleware (captures rawBody for Paystack HMAC-SHA512 verification)
 app.use(
@@ -199,7 +201,7 @@ app.post('/api/demo-request', (req: Request, res: Response) => {
 })
 
 // Server-Managed OIDC Login Initiator with returnTo Protection
-app.post('/api/login', (req: Request, res: Response) => {
+const handleLogin = (req: Request, res: Response) => {
   const { organization, invitation, returnTo, connection } = req.query
 
   // Enforce relative paths starting with / to prevent open-redirect exploits
@@ -219,7 +221,10 @@ app.post('/api/login', (req: Request, res: Response) => {
       ...(connection === 'google-oauth2' || connection === 'sms' ? { connection } : {}),
     },
   })
-})
+}
+
+app.get('/api/login', handleLogin)
+app.post('/api/login', handleLogin)
 
 // Identity Synchronization Webhook (Auth0 Actions)
 app.use('/api/auth/sync', authSyncRouter)
@@ -232,7 +237,6 @@ app.use('/api/billing/webhooks/paystack', paystackWebhookRouter)
 // -----------------------------------------------------------------------------
 // 5. Authenticated Session Tier Routes (with /api/auth/* aliases)
 // -----------------------------------------------------------------------------
-// Session probe handles unauthenticated visitors cleanly (returns 200 { isAuthenticated: false })
 app.use('/api/session', sessionRouter)
 app.use('/api/auth/session', sessionRouter)
 app.use('/api/userinfo', requireAuth, userinfoRouter)
