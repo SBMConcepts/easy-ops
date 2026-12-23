@@ -63,24 +63,32 @@ export async function deleteAuth0Org(orgId: string): Promise<void> {
 }
 
 async function resolveDbConnectionId(): Promise<string> {
-  const explicitId = process.env.AUTH0_DB_CONNECTION_ID
+  const explicitId = process.env.AUTH0_DB_CONNECTION_ID?.trim()
   if (explicitId) return explicitId
 
-  const name = process.env.AUTH0_DB_CONNECTION_NAME
+  const name = process.env.AUTH0_DB_CONNECTION_NAME?.trim()
   const page = await mgmt().connections.list({
     strategy: ['auth0'],
     ...(name ? { name } : {}),
   })
-  const connections = (page.data ?? []).filter((c) => c.id)
+  const connections = (page.data ?? []).filter((c) => Boolean(c.id))
 
   if (name) {
-    const match = connections.find((c) => c.name === name)
-    if (match?.id) return match.id
+    const matches = connections.filter((c) => c.name === name)
+    if (matches.length === 1 && matches[0]?.id) return matches[0].id
+    if (matches.length > 1) {
+      throw new Error(
+        `Multiple Auth0 database connections named "${name}" were found; set AUTH0_DB_CONNECTION_ID to disambiguate.`
+      )
+    }
     throw new Error(`No Auth0 database connection named "${name}" was found.`)
   }
 
-  if (connections.length === 1 && connections[0].id) return connections[0].id
-  if (connections.length === 0) {
+  const dbConnections = connections.filter(
+    (c) => c.strategy === 'auth0' || c.strategy === undefined
+  )
+  if (dbConnections.length === 1 && dbConnections[0]?.id) return dbConnections[0].id
+  if (dbConnections.length === 0) {
     throw new Error('No Auth0 database connection was found to enable on the organization.')
   }
   throw new Error(
